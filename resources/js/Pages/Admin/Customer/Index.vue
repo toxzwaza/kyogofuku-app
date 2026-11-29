@@ -1073,31 +1073,14 @@
                     </span>
                     件を出力します。
                 </p>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-medium text-brand-text-muted">
-                        出力する列（{{ exportColumns.length }} / {{ exportColumnKeys.length }}）
-                    </span>
-                    <div class="flex gap-3">
-                        <button type="button" class="text-xs text-brand-primary hover:underline" @click="selectAllExportColumns">すべて選択</button>
-                        <button type="button" class="text-xs text-brand-primary hover:underline" @click="clearExportColumns">すべて解除</button>
-                        <button type="button" class="text-xs text-brand-primary hover:underline" @click="resetExportColumns">初期設定に戻す</button>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 max-h-[50vh] overflow-y-auto rounded-md border border-brand-border p-3">
-                    <label
-                        v-for="key in exportColumnKeys"
-                        :key="key"
-                        class="flex items-center gap-2 text-sm text-brand-text cursor-pointer"
-                    >
-                        <input
-                            type="checkbox"
-                            :checked="exportColumns.includes(key)"
-                            class="rounded border-brand-border text-brand-primary focus:ring-brand-primary"
-                            @change="toggleExportColumn(key)"
-                        />
-                        {{ exportColumnOptions[key] }}
-                    </label>
-                </div>
+                <CsvColumnPicker
+                    :options="exportColumnOptions"
+                    :model-value="exportColumns"
+                    @toggle="toggleExportColumn"
+                    @select-all="selectAllExportColumns"
+                    @clear="clearExportColumns"
+                    @reset="resetExportColumns"
+                />
                 <p class="text-xs text-brand-text-muted">
                     「最新成約〜」は成約日が最も新しい成約の内容です。列の選択はこの端末に保存され、次回も引き継がれます。
                 </p>
@@ -1123,6 +1106,8 @@ import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { UiPageHeader, UiButton, UiDialog } from '@/Components/UI';
 import { Plus, Search, Filter, RotateCcw, Eye, X, Download } from 'lucide-vue-next';
 import ActionButton from '@/Components/ActionButton.vue';
+import CsvColumnPicker from '@/Components/Csv/CsvColumnPicker.vue';
+import { useCsvColumns } from '@/composables/useCsvColumns.js';
 import { SEIJIN_PREPARATION_VENUE_OPTIONS } from '@/constants/seijinPreparationVenues.js';
 import { buildCustomerFilterChips, countChipsByTab } from '@/composables/useCustomerFilterChips.js';
 import { useDebounceFn } from '@/composables/useDebounceFn.js';
@@ -1453,28 +1438,17 @@ watch(
 // CSV出力：出力する列の選択は端末のlocalStorageに保存し、次回以降も引き継ぐ
 const EXPORT_COLUMNS_STORAGE_KEY = 'kyogofuku-customer-export-columns';
 const showExportModal = ref(false);
-const exportColumnKeys = computed(() => Object.keys(props.exportColumnOptions || {}));
-const sanitizeExportColumns = (cols) =>
-    Array.isArray(cols) ? exportColumnKeys.value.filter((k) => cols.includes(k)) : [];
-const loadExportColumns = () => {
-    try {
-        const saved = sanitizeExportColumns(JSON.parse(localStorage.getItem(EXPORT_COLUMNS_STORAGE_KEY)));
-        if (saved.length) return saved;
-    } catch (e) { /* ignore */ }
-    return sanitizeExportColumns(props.exportDefaultColumns);
-};
-const exportColumns = ref(loadExportColumns());
-watch(exportColumns, (cols) => {
-    try { localStorage.setItem(EXPORT_COLUMNS_STORAGE_KEY, JSON.stringify(cols)); } catch (e) { /* ignore */ }
-});
-const toggleExportColumn = (key) => {
-    const set = new Set(exportColumns.value);
-    set.has(key) ? set.delete(key) : set.add(key);
-    exportColumns.value = exportColumnKeys.value.filter((k) => set.has(k)); // 表示順で保持
-};
-const selectAllExportColumns = () => { exportColumns.value = [...exportColumnKeys.value]; };
-const clearExportColumns = () => { exportColumns.value = []; };
-const resetExportColumns = () => { exportColumns.value = sanitizeExportColumns(props.exportDefaultColumns); };
+const {
+    columns: exportColumns,
+    toggle: toggleExportColumn,
+    selectAll: selectAllExportColumns,
+    clear: clearExportColumns,
+    reset: resetExportColumns,
+} = useCsvColumns(
+    EXPORT_COLUMNS_STORAGE_KEY,
+    () => Object.keys(props.exportColumnOptions || {}),
+    () => props.exportDefaultColumns,
+);
 const openExportModal = () => { showExportModal.value = true; };
 // 出力は画面に反映済みの絞り込み条件（props.filters）で行い、バッジの件数と一致させる
 const downloadCsv = () => {

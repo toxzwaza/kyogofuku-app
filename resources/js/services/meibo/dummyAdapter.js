@@ -161,6 +161,10 @@ function filterPersons(f = {}) {
 export const dummyAdapter = {
     isDummy: true,
 
+    // CSV はダミーのあいだは出さない（画面にボタンも出さない。架空データでの確かめは試験で行う）
+    exportPreview: () => Promise.reject(new Error('ダミーのあいだは CSV を出力できません')),
+    exportCsv: () => Promise.reject(new Error('ダミーのあいだは CSV を出力できません')),
+
     options() {
         return wait({
             prefs: [...new Set(persons.map((p) => p.pref))].sort(),

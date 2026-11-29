@@ -18,6 +18,16 @@ const toError = (e) => {
     if (e.response?.status === 404) err.message = first || '見つかりません';
     throw err;
 };
+// Content-Disposition のファイル名（filename*=UTF-8'' を優先）
+export const fileNameOf = (cd) => {
+    const s = String(cd || '');
+    const star = s.match(/filename\*=UTF-8''([^;]+)/i);
+    if (star) {
+        try { return decodeURIComponent(star[1].trim()); } catch { /* 下の filename= を使う */ }
+    }
+    const plain = s.match(/filename="?([^";]+)"?/i);
+    return plain ? plain[1].trim() : '';
+};
 const get = (url, params) => axios.get(BASE + url, { params: clean(params) }).then((r) => r.data).catch(toError);
 const send = (method, url, body) => axios({ method, url: BASE + url, data: body }).then((r) => r.data).catch(toError);
 
@@ -44,6 +54,25 @@ export const dbAdapter = {
             return { blob: r.data, count: Number(r.headers['x-label-count'] ?? ids.length) };
         } catch (e) {
             // エラーの本文も blob で返るので、JSON に読み直してから文にする
+            const data = e.response?.data;
+            if (data instanceof Blob) {
+                try { e.response.data = JSON.parse(await data.text()); } catch { e.response.data = null; }
+            }
+            return toError(e);
+        }
+    },
+    // CSV：出力前の件数・CP932 に無い字を含む人の数（{ selected, count, unencodable }）
+    exportPreview: (body) => send('post', '/export/preview', body),
+    // CSV：選んだ人の id と列・宛名・文字コードを POST。応答は CSV（件数は X-Export-Count、ファイル名は Content-Disposition）
+    exportCsv: async (body) => {
+        try {
+            const r = await axios.post(`${BASE}/export`, body, { responseType: 'blob', timeout: 0 });
+            return {
+                blob: r.data,
+                count: Number(r.headers['x-export-count'] ?? 0),
+                fileName: fileNameOf(r.headers['content-disposition']) || 'meibo.csv',
+            };
+        } catch (e) {
             const data = e.response?.data;
             if (data instanceof Blob) {
                 try { e.response.data = JSON.parse(await data.text()); } catch { e.response.data = null; }

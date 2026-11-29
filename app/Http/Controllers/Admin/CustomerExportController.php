@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\CsvExportLog;
 use App\Queries\CustomerSearchQuery;
+use App\Support\CsvCell;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -192,12 +193,10 @@ class CustomerExportController extends Controller
     }
 
     /**
-     * Excelで開いたときに数式として実行されないよう、先頭が = + - @ の値には ' を付ける。
+     * Excelで開いたときに数式として実行されないよう、先頭が = + - @ の値には ' を付ける（名簿の CSV と共通）。
      */
     private function escapeFormula(string $value): string
     {
-        return $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)
-            ? "'".$value
-            : $value;
+        return CsvCell::escapeFormula($value);
     }
 }
