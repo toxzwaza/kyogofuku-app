@@ -73,6 +73,7 @@ class LpBrand
             'siteUrl' => $b['site_url'] ?? null,
             'shopUrl' => $b['shop_url'] ?? null,
             'rentalUrl' => $b['rental_url'] ?? null,
+            'faqUrl' => $b['faq_url'] ?? null,
             'catalogUrl' => $b['catalog_url'] ?? null,
             'instagramUrl' => $b['instagram_url'] ?? null,
             'lineUrl' => $b['line_url'] ?? null,

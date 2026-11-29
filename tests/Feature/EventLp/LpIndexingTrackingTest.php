@@ -140,6 +140,31 @@ class LpIndexingTrackingTest extends TestCase
         $res->assertInertia(fn ($page) => $page->where('lpBrand.key', 'hirata')->where('lpBrand.telDisplay', '0776-34-1529'));
     }
 
+    public function test_menu_links_point_to_renewed_hp_pages(): void
+    {
+        $this->makeEvent(['slug' => 'fukui-menu'], '福井店');
+        $this->get('/event/fukui-menu')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('lpBrand.shopUrl', 'https://fukui.kyogofuku-hirata.jp/shop')
+            ->where('lpBrand.rentalUrl', 'https://fukui.kyogofuku-hirata.jp/plan_rental')
+            ->where('lpBrand.faqUrl', 'https://fukui.kyogofuku-hirata.jp/faq')
+            ->where('lpBrand.catalogUrl', 'https://fukui.kyogofuku-hirata.jp/request'));
+
+        $this->makeEvent(['slug' => 'okayama-menu'], '岡山店');
+        $this->get('/event/okayama-menu')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('lpBrand.shopUrl', 'https://kyogofuku-kouichi.com/shop_okayama')
+            ->where('lpBrand.rentalUrl', 'https://kyogofuku-kouichi.com/plan_rental')
+            ->where('lpBrand.faqUrl', 'https://kyogofuku-kouichi.com/faq')
+            ->where('lpBrand.catalogUrl', 'https://kyogofuku-kouichi.com/request'));
+    }
+
+    public function test_menu_link_is_hidden_when_url_is_emptied(): void
+    {
+        config(['brands.brands.hirata.faq_url' => '']);
+        $this->makeEvent(['slug' => 'fukui-nofaq'], '福井店');
+        $this->get('/event/fukui-nofaq')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('lpBrand.faqUrl', ''));
+    }
+
     public function test_store_reservation_page_has_webpage_json_ld_and_store_description(): void
     {
         $this->makeEvent(['slug' => 'reservation_store_kouichi', 'title' => '来店予約']);
