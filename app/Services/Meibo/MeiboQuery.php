@@ -184,16 +184,45 @@ class MeiboQuery
     /**
      * ラベルの並び（郵便番号 → カナ → 氏名）にした id。選んだ人のうち名簿にいる人だけ。
      * 並べ替えは DB の照合順に任せたいので、表全体の id を並び順で読み（id だけなので 5 万件でも軽い）、
-     * 選んだ id だけを残す（数万件の id を IN に並べない）。
+     * 選んだ id だけを残す（数万件の id を IN に並べない）。$status を渡すとその DM 状態の人だけ残す（CSV の「送付可だけ」）。
      *
      * @param  int[]  $ids
      * @return int[]
      */
-    public function labelOrder(array $ids): array
+    public function labelOrder(array $ids, ?string $status = null): array
     {
+        return $this->keepSelected(
+            DB::table('meibo_persons')->orderBy('zip')->orderBy('kana')->orderBy('name')->orderBy('id'),
+            $ids,
+            $status,
+        );
+    }
+
+    /**
+     * 一覧の並び（県 → 成人式年 → フリガナ → 氏名 → id）にした id。選んだ人のうち名簿にいる人だけ（CSV の「全項目」用）。
+     * $status を渡すとその DM 状態の人だけ残す。
+     *
+     * @param  int[]  $ids
+     * @return int[]
+     */
+    public function listOrder(array $ids, ?string $status = null): array
+    {
+        return $this->keepSelected(
+            DB::table('meibo_persons')->orderBy('pref')->orderBy('seijin_year')->orderBy('kana')->orderBy('name')->orderBy('id'),
+            $ids,
+            $status,
+        );
+    }
+
+    /** 並べた表全体の id を順に読み、選んだ id だけを残す（$status があればその DM 状態の人だけ） */
+    private function keepSelected(\Illuminate\Database\Query\Builder $ordered, array $ids, ?string $status): array
+    {
+        if ($status !== null) {
+            $ordered->where('dm_status', $status);
+        }
         $want = array_fill_keys($ids, true);
         $out = [];
-        foreach (DB::table('meibo_persons')->orderBy('zip')->orderBy('kana')->orderBy('name')->orderBy('id')->select('id')->cursor() as $r) {
+        foreach ($ordered->select('id')->cursor() as $r) {
             if (isset($want[$r->id])) {
                 $out[] = (int) $r->id;
             }

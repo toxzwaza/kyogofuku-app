@@ -62,6 +62,10 @@
                 {{ pageAllSelected ? 'このページを外す' : 'このページを選択' }}
             </UiButton>
             <UiButton size="sm" variant="subtle" :disabled="!selection.count.value" @click="selection.clear()">選択を解除</UiButton>
+            <UiButton v-if="!api.isDummy" size="sm" variant="ghost" :disabled="!selection.count.value" @click="exportOpen = true">
+                <template #leading><Download :size="13" /></template>
+                CSV出力（{{ num(selection.count.value) }}件）
+            </UiButton>
             <span class="text-sm text-brand-text-muted ml-auto">
                 選択中 <b class="font-serif text-lg text-brand-accent tabular-nums">{{ num(selection.count.value) }}</b> 件
             </span>
@@ -213,6 +217,7 @@
         <div v-if="selection.count.value" class="md:hidden h-16" />
 
         <DmStatusDialog v-model:open="editOpen" :person="editing" :api="api" @saved="onSaved" />
+        <MeiboCsvExportDialog v-if="!api.isDummy" v-model:open="exportOpen" :api="api" :ids="selection.list.value" />
     </AdminLayout>
 </template>
 
@@ -224,7 +229,8 @@ import { UiPageHeader, UiButton, UiCard, UiSelect, UiInput, UiFormField, UiBadge
 import DmStatusDialog from '@/Components/Meibo/DmStatusDialog.vue';
 import SourceBadge from '@/Components/Meibo/SourceBadge.vue';
 import DummyNotice from '@/Components/Meibo/DummyNotice.vue';
-import { Search, Printer, ChartPie, ListChecks, ChevronLeft, ChevronRight, Inbox, X } from 'lucide-vue-next';
+import MeiboCsvExportDialog from '@/Components/Meibo/MeiboCsvExportDialog.vue';
+import { Search, Printer, ChartPie, ListChecks, ChevronLeft, ChevronRight, Inbox, X, Download } from 'lucide-vue-next';
 import { useMeiboApi, DM_STATUS_VARIANT, PAGE_SIZE, wareki, yearLabel, num } from '@/services/meibo';
 import { useMeiboSelection } from '@/composables/useMeiboSelection.js';
 import { useDebounceFn } from '@/composables/useDebounceFn.js';
@@ -237,6 +243,7 @@ defineProps({
 const api = useMeiboApi();
 const selection = useMeiboSelection();
 const toast = useToast();
+const exportOpen = ref(false);
 
 const FILTER_KEYS = ['pref', 'seijin_year', 'status', 'source', 'q'];
 const SOURCE_LABELS = { r11: 'R11 成人名簿の人', other: 'R11 以外' };

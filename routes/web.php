@@ -270,6 +270,9 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
         Route::delete('/templates/{template}', [AdminMeiboController::class, 'destroyTemplate'])->whereNumber('template')->name('templates.destroy');
         // ラベル PDF（選んだ人の id を POST。応答は PDF、件数は X-Label-Count）
         Route::post('/labels', [AdminMeiboController::class, 'labelsPdf'])->name('labels');
+        // CSV（選んだ人の id と列・宛名・文字コードを POST。応答は CSV、件数は X-Export-Count）。preview は出力前の件数と CP932 に無い字の件数
+        Route::post('/export/preview', [AdminMeiboController::class, 'exportPreview'])->name('export.preview');
+        Route::post('/export', [AdminMeiboController::class, 'exportCsv'])->name('export');
         Route::get('/stats', [AdminMeiboController::class, 'stats'])->name('stats');
         Route::get('/map', [AdminMeiboController::class, 'map'])->name('map');
     });

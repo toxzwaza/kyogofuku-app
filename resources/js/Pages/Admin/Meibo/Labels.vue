@@ -24,7 +24,13 @@
                 <div v-if="count" class="text-xs text-brand-text-muted">
                     用紙 {{ num(sheets) }} 枚<template v-if="r11Count">・うち R11 成人名簿の人 {{ num(r11Count) }} 件</template>
                 </div>
-                <UiButton v-if="count" size="sm" variant="subtle" class="ml-auto" @click="selection.clear()">選択を解除</UiButton>
+                <div v-if="count" class="ml-auto flex flex-wrap gap-2">
+                    <UiButton v-if="!api.isDummy" size="sm" variant="ghost" @click="exportOpen = true">
+                        <template #leading><Download :size="13" /></template>
+                        CSV出力（{{ num(count) }}件）
+                    </UiButton>
+                    <UiButton size="sm" variant="subtle" @click="selection.clear()">選択を解除</UiButton>
+                </div>
             </div>
         </UiCard>
 
@@ -120,6 +126,7 @@
             </UiCard>
         </div>
 
+        <MeiboCsvExportDialog v-if="!api.isDummy" v-model:open="exportOpen" :api="api" :ids="selection.list.value" />
     </AdminLayout>
 </template>
 
@@ -129,9 +136,10 @@ import { Head } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { UiPageHeader, UiButton, UiCard, UiInput, UiFormField } from '@/Components/UI';
 import DummyNotice from '@/Components/Meibo/DummyNotice.vue';
+import MeiboCsvExportDialog from '@/Components/Meibo/MeiboCsvExportDialog.vue';
 import LabelFace from '@/Components/Meibo/LabelFace.vue';
 import LabelTemplates from '@/Components/Meibo/LabelTemplates.vue';
-import { ArrowLeft, Printer, FileDown } from 'lucide-vue-next';
+import { ArrowLeft, Printer, FileDown, Download } from 'lucide-vue-next';
 import { useMeiboApi, num, DEFAULT_LABEL_FORM } from '@/services/meibo';
 import { useMeiboSelection } from '@/composables/useMeiboSelection.js';
 import { useToast } from '@/composables/useToast.js';
@@ -143,6 +151,7 @@ defineProps({
 const api = useMeiboApi();
 const selection = useMeiboSelection();
 const toast = useToast();
+const exportOpen = ref(false);
 
 const ADDRESSEE = [
     { value: 'self', label: '本人宛', hint: '本人氏名＋様' },

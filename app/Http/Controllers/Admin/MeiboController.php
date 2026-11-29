@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\CsvExportLog;
 use App\Models\Meibo\MeiboDmLog;
 use App\Models\Meibo\MeiboLabelTemplate;
 use App\Models\Meibo\MeiboPerson;
 use App\Services\Meibo\LabelPdf;
+use App\Services\Meibo\MeiboCsvExport;
 use App\Services\Meibo\MeiboQuery;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * 名簿（成人式 DM 名簿）の画面と、その画面が読む・書くデータ。設計は taskboard page-28。
@@ -75,6 +79,8 @@ class MeiboController extends Controller
             'dataSource' => $source,
             // 絞り込みの選択肢は開いたときに渡す（db のときだけ。ダミーは画面の中で作る）
             'meiboOptions' => $source === 'db' ? $this->query->options() : null,
+            // CSV 出力のモーダルの列・プリセット（db のときだけ。ダミーのときは CSV のボタンを出さない）
+            'meiboExport' => $source === 'db' ? MeiboCsvExport::clientConfig() : null,
         ]);
     }
 
@@ -295,6 +301,125 @@ class MeiboController extends Controller
             'X-Label-Count' => (string) $pdf->count(),
             'Cache-Control' => 'no-store, private',
         ])->deleteFileAfterSend(true);
+    }
+
+    // ---------------------------------------------------------------- CSV
+
+    /**
+     * 出力の前に、出る件数と（CP932 のとき）CP932 に無い字を含む人の数を返す。モーダルの表示用。
+     */
+    public function exportPreview(Request $request)
+    {
+        $this->ensureDb();
+        [$export, $ids, $status] = $this->exportInput($request);
+        @set_time_limit(0);
+        $ordered = $export->orderedIds($this->query, $ids, $status);
+
+        return response()->json([
+            'selected' => count($ids),
+            'count' => count($ordered),
+            'unencodable' => $export->countUnencodable($ordered),
+        ]);
+    }
+
+    /**
+     * 選んだ人を CSV で返す（id を POST。仕様は taskboard page-121）。件数は X-Export-Count。
+     *
+     * - 列はプリセット＋画面での足し引き。並びは宛名用＝郵便番号順、全項目＝一覧の並び
+     * - 「送付可だけ」（既定オン）のときは DM 状態が送付可の人だけ
+     * - 1,000 人ずつ読んでその場で書く。ログには件数・プリセット・文字コードだけ（氏名・住所・統合ID は残さない）
+     */
+    public function exportCsv(Request $request)
+    {
+        $this->ensureDb();
+        [$export, $ids, $status] = $this->exportInput($request);
+        @set_time_limit(0);
+
+        $ordered = $export->orderedIds($this->query, $ids, $status);
+        $count = count($ordered);
+        if (! $count) {
+            return response()->json([
+                'message' => $status ? '出力する人がいません（選んだ人に送付可の人がいません）' : '選んだ人が名簿に見つかりません（対象 0 件）',
+            ], 422);
+        }
+
+        $at = now();
+        $fileName = $export->fileName($count, $at);
+        $sendableOnly = $status !== null;
+
+        CsvExportLog::create([
+            'user_id' => $request->user()->id,
+            'target' => 'meibo',
+            // 検索語・氏名は入れない。絞り込みは「送付可だけ」のオンオフだけ
+            'filters' => ['sendable_only' => $sendableOnly],
+            'columns' => $export->columns(),
+            'row_count' => $count,
+            'file_name' => $fileName,
+        ]);
+        $this->logSummary(
+            $request,
+            'export',
+            'admin.meibo.data.export',
+            "名簿の CSV を出力（{$count}件・{$export->presetLabel()}・{$export->encodingLabel()}" . ($sendableOnly ? '・送付可だけ' : '') . '）',
+            [
+                'count' => $count,
+                'preset' => $request->input('preset'),
+                'encoding' => $request->input('encoding', 'utf8'),
+                'sendable_only' => $sendableOnly,
+                'columns' => $export->columns(),
+            ],
+        );
+
+        return new StreamedResponse(function () use ($export, $ordered) {
+            $out = fopen('php://output', 'w');
+            $export->write($out, $ordered);
+            fclose($out);
+        }, 200, [
+            'Content-Type' => 'text/csv; charset=' . ($request->input('encoding') === 'cp932' ? 'Shift_JIS' : 'UTF-8'),
+            'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $fileName, $export->asciiFileName($count, $at)),
+            'X-Export-Count' => (string) $count,
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    /**
+     * CSV の指定を読む：[MeiboCsvExport, 選んだ id, DM 状態の絞り（送付可だけなら '送付可'）]。
+     * 選べるのは選択の上限（config('meibo.select_limit')）まで。
+     */
+    private function exportInput(Request $request): array
+    {
+        $limit = (int) config('meibo.select_limit', 50000);
+        $v = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:' . $limit],
+            'preset' => ['required', Rule::in(array_keys(MeiboCsvExport::PRESETS))],
+            'columns' => ['required', 'array', 'min:1'],
+            'columns.*' => ['string', Rule::in(array_keys(MeiboCsvExport::COLUMN_LABELS))],
+            'addressee' => ['nullable', Rule::in(['self', 'guardian'])],
+            'encoding' => ['nullable', Rule::in(MeiboCsvExport::ENCODINGS)],
+            'sendable_only' => ['nullable', 'boolean'],
+            'tantou' => ['nullable', 'string', 'max:60'],
+        ], [
+            'ids.required' => '出力する人を選んでください',
+            'ids.min' => '出力する人を選んでください',
+            'ids.max' => "一度に出力できるのは {$limit} 件までです",
+            'columns.required' => '出力する列を選んでください',
+            'columns.min' => '出力する列を選んでください',
+        ]);
+        $ids = MeiboQuery::cleanIds($v['ids'], $limit);
+        if (! $ids) {
+            abort(response()->json(['message' => '出力する人を選んでください'], 422));
+        }
+        $export = new MeiboCsvExport(
+            $v['preset'],
+            $v['columns'],
+            $v['addressee'] ?? 'self',
+            $v['encoding'] ?? 'utf8',
+            (string) ($v['tantou'] ?? ''),
+        );
+        // 既定は「送付可だけ」（業者にそのまま渡るため）。外したときだけ全員
+        $status = ($v['sendable_only'] ?? true) ? '送付可' : null;
+
+        return [$export, $ids, $status];
     }
 
     /** memory_limit が $min より小さいときだけ上げる（-1＝無制限はそのまま） */
