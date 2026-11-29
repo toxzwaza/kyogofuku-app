@@ -81,6 +81,11 @@
                         レンタル
                         <span class="lp-menu__arrow">›</span>
                     </a>
+                    <a v-if="brand.faqUrl" class="lp-menu__item" :href="brand.faqUrl" @click="menuOpen = false">
+                        <span class="lp-menu__icon"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
+                        よくある質問
+                        <span class="lp-menu__arrow">›</span>
+                    </a>
                     <a v-if="brand.siteUrl" class="lp-menu__item" :href="brand.siteUrl" @click="menuOpen = false">
                         <span class="lp-menu__icon"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10"/></svg></span>
                         {{ brand.name }} 公式サイト
@@ -832,14 +837,14 @@ const BRANDS = {
         name: '京呉服 好一',
         logo: '/storage/logo/logo_b.png',
         tel: '0862421529',
-        catalogUrl: 'https://kyogofuku-kouichi.com/request/',
+        catalogUrl: 'https://kyogofuku-kouichi.com/request',
         instagramUrl: 'https://www.instagram.com/kouichi_furisode/',
     },
     hirata: {
         name: '京呉服 平田',
         logo: '/storage/logo/logo_hirata_b.png',
         tel: '0776341529',
-        catalogUrl: 'https://fukui.kyogofuku-hirata.jp/request/',
+        catalogUrl: 'https://fukui.kyogofuku-hirata.jp/request',
         instagramUrl: 'https://www.instagram.com/kyogofuku_hirata/',
     },
 };
