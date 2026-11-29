@@ -207,7 +207,11 @@ const loadPreview = async () => {
 };
 const debouncedPreview = useDebounceFn(loadPreview, 300);
 watch(() => props.open, (o) => { if (o) { preview.value = null; loadPreview(); } });
-watch([preset, () => cols.columns.value, addressee, encoding, sendableOnly, tantou, () => props.ids.length], debouncedPreview);
+// 設定を変えたら数え直すまで件数を「…」にして、出力ボタンも止める（前の件数のまま出さない）
+watch([preset, () => cols.columns.value, addressee, encoding, sendableOnly, tantou, () => props.ids.length], () => {
+    preview.value = null;
+    debouncedPreview();
+});
 
 const exporting = ref(false);
 const canExport = computed(() => !exporting.value && cols.columns.value.length > 0 && preview.value?.count > 0);

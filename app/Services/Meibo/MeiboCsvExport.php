@@ -267,7 +267,8 @@ class MeiboCsvExport
                 if ($cp932) {
                     $row = array_map(fn ($v) => mb_convert_encoding(strtr($v, self::CP932_FIX), 'CP932', 'UTF-8'), $row);
                 }
-                fputcsv($stream, $row);
+                // escape は空にする：CP932 の「表」「ソ」などは 2 バイト目が \（0x5C）で、既定の escape だと直後の " が二重にならず列が崩れる
+                fputcsv($stream, $row, ',', '"', '');
             };
             $put($this->header());
             foreach ($this->rows($orderedIds) as $row) {

@@ -217,6 +217,17 @@ class MeiboCsvExportTest extends TestCase
         $this->assertSame('?田　架空', $rows[2][4]);
     }
 
+    public function test_cp932_quote_after_5c_trail_byte_is_doubled(): void
+    {
+        // 「表」「ソ」は CP932 で 2 バイト目が 0x5C（\）。直後の " も CSV の決まりどおり "" にする
+        $p = MeiboPerson::factory()->create(['address' => '架空表"町ソ"1']);
+        $csv = $this->export($this->body([$p->id], ['encoding' => 'cp932']))->assertOk()->streamedContent();
+
+        $this->assertStringContainsString(mb_convert_encoding('"架空表""町ソ""1"', 'CP932', 'UTF-8'), $csv);
+        $line = explode("\n", $csv)[1];
+        $this->assertSame('架空表"町ソ"1', mb_convert_encoding(str_getcsv($line, ',', '"', '')[3], 'UTF-8', 'CP932'));
+    }
+
     public function test_preview_counts_without_writing_logs(): void
     {
         $ok = MeiboPerson::factory()->create(['name' => '𠮷田　架空']);
