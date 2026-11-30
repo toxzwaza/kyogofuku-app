@@ -105,8 +105,9 @@ class MeiboDataTest extends TestCase
         $item = $res->json('items.0');
         $this->assertSame([
             'id', 'code', 'pref', 'seijin_year', 'name', 'kana', 'zip', 'address', 'tel', 'mobile',
-            'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'yukata_trigger',
+            'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'labels',
         ], array_keys($item));
+        $this->assertSame([], $item['labels']);
     }
 
     public function test_filters_by_pref_year_status_source_and_keyword(): void

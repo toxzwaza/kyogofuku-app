@@ -2,6 +2,7 @@
 
 namespace App\Services\Meibo;
 
+use App\Models\Meibo\MeiboLabel;
 use App\Support\CsvCell;
 use Illuminate\Support\Facades\DB;
 
@@ -32,6 +33,7 @@ class MeiboCsvExport
         'dm_note' => 'DM備考',
         'source_versions' => '出所',
         'merge_count' => '統合件数',
+        'labels' => 'ラベル',
         'yukata_trigger' => '浴衣きっかけ',
         'addressee_name' => '宛名氏名',
         'addressee_kana' => '宛名フリガナ',
@@ -49,7 +51,7 @@ class MeiboCsvExport
             'label' => '全項目',
             'columns' => [
                 'master_code', 'pref', 'seijin_year', 'name', 'kana', 'zip', 'address', 'tel', 'mobile',
-                'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'yukata_trigger',
+                'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'labels', 'yukata_trigger',
             ],
             'order' => 'list',
         ],
@@ -57,10 +59,10 @@ class MeiboCsvExport
 
     public const ENCODINGS = ['utf8', 'cp932'];
 
-    /** DB から読む列（宛名・担当は読んだ値から作る） */
+    /** DB から読む列（宛名・担当は読んだ値から作る。ラベル・浴衣きっかけはラベルの表から読む） */
     private const DB_COLUMNS = [
         'id', 'master_code', 'pref', 'seijin_year', 'name', 'kana', 'zip', 'address', 'tel', 'mobile',
-        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'yukata_trigger',
+        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count',
     ];
 
     /**
@@ -188,8 +190,10 @@ class MeiboCsvExport
     {
         foreach (array_chunk($orderedIds, $chunk) as $part) {
             $rows = DB::table('meibo_persons')->whereIn('id', $part)->get(self::DB_COLUMNS)->keyBy('id');
+            $labels = array_intersect($this->columns, ['labels', 'yukata_trigger']) ? MeiboQuery::labelsFor($part) : [];
             foreach ($part as $id) {
                 if ($r = $rows->get($id)) {
+                    $r->labels = $labels[$id] ?? [];
                     yield array_map(fn ($c) => CsvCell::escapeFormula($this->cell($r, $c)), $this->columns);
                 }
             }
@@ -208,6 +212,10 @@ class MeiboCsvExport
             'addressee_kana' => $toGuardian ? '' : $s($r->kana),
             'tantou' => $this->tantou,
             'merge_count' => (string) (int) $r->merge_count,
+            // 付いているラベルの名前を「、」でつなぐ（ラベル名の順）
+            'labels' => implode('、', array_column($r->labels ?? [], 'name')),
+            // ラベル「浴衣きっかけ」の note（きっかけの値）。付いていない人は空
+            'yukata_trigger' => (string) (collect($r->labels ?? [])->firstWhere('name', MeiboLabel::YUKATA)['note'] ?? ''),
             default => $s($r->{$column} ?? null),
         };
     }

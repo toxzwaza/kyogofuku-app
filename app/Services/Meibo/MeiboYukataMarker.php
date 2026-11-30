@@ -2,6 +2,7 @@
 
 namespace App\Services\Meibo;
 
+use App\Models\Meibo\MeiboLabel;
 use App\Models\Meibo\MeiboPerson;
 use Illuminate\Support\Facades\DB;
 
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * 浴衣から来た人の印を付ける（meibo:mark-yukata の中身）。taskboard page-126。
  *
  * R11成人名簿.csv（Shift-JIS）の「ゆかたきっかけ」列（12列目）に記入のある人を、名簿の人と突き合わせて
- * meibo_persons.yukata_trigger にきっかけの値を入れる。
+ * ラベル「浴衣きっかけ」を付け、そのラベルの note にきっかけの値を入れる（ラベルが無ければ作る）。
  *
  * 突き合わせは R11 取り込み（名簿管理システム scripts/build_master.py の read_r11・r11_hits）と同じ考え方：
  *  - 氏名（NFKC・空白を除く）が同じ人を候補にする。氏名に「?」（Shift-JIS で表せなかった字）があれば任意の1字として探す
@@ -18,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  *    それでも並ぶときは出所に G_R11 を含む人に絞る（R11 の行は取り込みで必ず G_R11 の人になっているため）。
  *    それでも1人に決まらなければ印を付けない（件数と理由だけ出す）
  *
- * 書き換えるのは yukata_trigger だけ。統合ID・出所・DM 状態などには触らない。何度流しても同じ結果になる。
+ * 書き換えるのはラベル「浴衣きっかけ」の付き方と note だけ。統合ID・出所・DM 状態などには触らない。
+ * CSV に当たらなくなった人からラベルを外すことはしない（画面で付けた人を消さない）。何度流しても同じ結果になる。
  * 画面・ログに氏名・住所は出さない（件数と理由だけ）。
  */
 class MeiboYukataMarker
@@ -72,12 +74,13 @@ class MeiboYukataMarker
             }
         }
 
-        [$byName, $persons] = $this->loadPersons();
+        $label = MeiboLabel::where('name', MeiboLabel::YUKATA)->first();
+        [$byName, $persons] = $this->loadPersons($label?->id);
 
         // 人ごとに付ける値（同じ人に2行以上当たったら、「未記入」より書いてある値を優先する）
         $plan = [];
         foreach ($rows['items'] as $it) {
-            $cands = $this->candidates($it, $byName);
+            $cands = self::candidates($it, $byName);
             if (! $cands) {
                 $stat['unmatched']['氏名が名簿にいない']++;
 
@@ -137,23 +140,29 @@ class MeiboYukataMarker
 
                 continue;
             }
-            $cur === '' ? $stat['new']++ : $stat['changed']++;
+            $cur === null ? $stat['new']++ : $stat['changed']++;
             $updates[$value][] = $id;
         }
 
+        $current = $label ? DB::table('meibo_label_person')->where('label_id', $label->id)->count() : 0;
         if ($write && $updates) {
-            DB::transaction(function () use ($updates) {
+            DB::transaction(function () use ($updates, &$label) {
+                $label ??= MeiboLabel::findOrCreateByName(MeiboLabel::YUKATA, 'pink');
                 $now = now();
                 foreach ($updates as $value => $ids) {
                     foreach (array_chunk($ids, 500) as $part) {
-                        DB::table('meibo_persons')->whereIn('id', $part)->update(['yukata_trigger' => $value, 'updated_at' => $now]);
+                        DB::table('meibo_label_person')->upsert(
+                            array_map(fn ($id) => ['label_id' => $label->id, 'person_id' => $id, 'note' => $value, 'created_at' => $now], $part),
+                            ['label_id', 'person_id'],
+                            ['note'],
+                        );
                     }
                 }
             });
         }
         $stat['total_after'] = $write
-            ? MeiboPerson::yukata()->count()
-            : MeiboPerson::yukata()->count() + $stat['new'];
+            ? DB::table('meibo_label_person')->where('label_id', $label?->id ?? 0)->count()
+            : $current + $stat['new'];
 
         return $stat;
     }
@@ -244,12 +253,20 @@ class MeiboYukataMarker
         return ['csv_rows' => $csvRows, 'items' => $items];
     }
 
-    /** 名簿の全員を照合用の形で持つ（約 5 万人。氏名・住所はこのメソッドの外に出さない） */
-    private function loadPersons(): array
+    /**
+     * 名簿の全員を照合用の形で持つ（約 5 万人。氏名・住所はこのメソッドの外に出さない）。
+     * yukata は今付いている「浴衣きっかけ」の note（付いていなければ null）
+     *
+     * @return array{0: array<string, int[]>, 1: array<int, array>}
+     */
+    public static function loadPersons(?int $yukataLabelId = null): array
     {
         $byName = [];
         $persons = [];
-        $cols = ['id', 'name', 'kana', 'zip', 'address', 'tel', 'mobile', 'source_versions', 'yukata_trigger'];
+        $notes = $yukataLabelId
+            ? DB::table('meibo_label_person')->where('label_id', $yukataLabelId)->pluck('note', 'person_id')->all()
+            : [];
+        $cols = ['id', 'name', 'kana', 'zip', 'address', 'tel', 'mobile', 'source_versions'];
         foreach (DB::table('meibo_persons')->select($cols)->lazyById(2000) as $p) {
             $tels = array_values(array_filter([self::digits($p->tel), self::digits($p->mobile)], fn ($t) => $t !== ''));
             $persons[$p->id] = [
@@ -258,7 +275,7 @@ class MeiboYukataMarker
                 'addr_nums' => self::addrNums($p->address),
                 'tels' => $tels,
                 'r11' => in_array(MeiboPerson::R11_SOURCE, array_map('trim', explode('/', (string) $p->source_versions)), true),
-                'yukata' => (string) $p->yukata_trigger,
+                'yukata' => array_key_exists($p->id, $notes) ? (string) $notes[$p->id] : null,
             ];
             $byName[self::nameKey($p->name)][] = (int) $p->id;
         }
@@ -267,7 +284,7 @@ class MeiboYukataMarker
     }
 
     /** 氏名が同じ候補の id。「?」は任意の1字として探す */
-    private function candidates(array $it, array $byName): array
+    public static function candidates(array $it, array $byName): array
     {
         if (! str_contains($it['name'], '?')) {
             return $byName[$it['name']] ?? [];

@@ -38,6 +38,29 @@
                     </UiInput>
                 </UiFormField>
             </div>
+            <!-- ラベル（複数選ぶと「どれかが付いている人」） -->
+            <div v-if="!api.isDummy" class="mt-3 flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-medium text-brand-text-muted mr-1">ラベル</span>
+                <button
+                    v-for="l in labels"
+                    :key="l.id"
+                    type="button"
+                    :aria-pressed="selectedLabelIds.includes(l.id)"
+                    :class="[
+                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors',
+                        selectedLabelIds.includes(l.id) ? 'border-brand-primary bg-brand-surface-2 font-semibold' : 'border-brand-border hover:border-brand-border-strong',
+                    ]"
+                    @click="toggleLabel(l.id)"
+                >
+                    <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: labelColor(l.color) }" aria-hidden="true" />
+                    {{ l.name }}<span class="text-brand-text-muted tabular-nums">{{ num(l.count) }}</span>
+                </button>
+                <span v-if="!labels.length" class="text-xs text-brand-text-subtle">まだありません</span>
+                <span v-if="selectedLabelIds.length > 1" class="text-[11px] text-brand-text-muted">（どれかが付いている人）</span>
+                <button type="button" class="text-xs text-brand-primary hover:underline ml-1 inline-flex items-center gap-0.5" @click="manageOpen = true">
+                    <Settings2 :size="12" />ラベルの管理
+                </button>
+            </div>
             <div v-if="activeChips.length" class="mt-3 flex flex-wrap items-center gap-1.5">
                 <button
                     v-for="c in activeChips"
@@ -62,6 +85,10 @@
                 {{ pageAllSelected ? 'このページを外す' : 'このページを選択' }}
             </UiButton>
             <UiButton size="sm" variant="subtle" :disabled="!selection.count.value" @click="selection.clear()">選択を解除</UiButton>
+            <UiButton v-if="!api.isDummy" size="sm" variant="ghost" :disabled="!data.total" @click="bulkOpen = true">
+                <template #leading><Tag :size="13" /></template>
+                該当{{ num(data.total) }}件にラベル
+            </UiButton>
             <UiButton v-if="!api.isDummy" size="sm" variant="ghost" :disabled="!selection.count.value" @click="exportOpen = true">
                 <template #leading><Download :size="13" /></template>
                 CSV出力（{{ num(selection.count.value) }}件）
@@ -98,7 +125,7 @@
                             <th class="px-3 py-2.5 hidden lg:table-cell whitespace-nowrap">電話／携帯</th>
                             <th class="px-3 py-2.5 hidden lg:table-cell">保護者</th>
                             <th class="px-3 py-2.5">DM状態</th>
-                            <th class="px-3 py-2.5">出所</th>
+                            <th class="px-3 py-2.5">出所・ラベル</th>
                             <th class="px-3 py-2.5 w-20"></th>
                         </tr>
                     </thead>
@@ -148,7 +175,12 @@
                                 <UiBadge :variant="DM_STATUS_VARIANT[r.dm_status]">{{ r.dm_status }}</UiBadge>
                                 <div v-if="r.dm_note" class="mt-0.5 text-[11px] text-brand-text-muted max-w-[10rem] truncate" :title="r.dm_note">{{ r.dm_note }}</div>
                             </td>
-                            <td class="px-3 py-2.5"><SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" :yukata-trigger="r.yukata_trigger" /></td>
+                            <td class="px-3 py-2.5">
+                                <SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" />
+                                <div v-if="r.labels?.length" class="mt-1 flex flex-wrap gap-1">
+                                    <PersonLabelChip v-for="l in r.labels" :key="l.id" :name="l.name" :color="l.color" :note="l.note" />
+                                </div>
+                            </td>
                             <td class="px-3 py-2.5 text-right">
                                 <UiButton size="sm" variant="ghost" class="whitespace-nowrap" @click="openEdit(r)">状態変更</UiButton>
                             </td>
@@ -179,7 +211,8 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-medium">{{ r.name }}</span>
                         <UiBadge :variant="DM_STATUS_VARIANT[r.dm_status]" size="sm">{{ r.dm_status }}</UiBadge>
-                        <SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" :yukata-trigger="r.yukata_trigger" />
+                        <SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" />
+                        <PersonLabelChip v-for="l in r.labels || []" :key="l.id" :name="l.name" :color="l.color" :note="l.note" />
                     </div>
                     <div class="text-xs text-brand-text-muted">{{ r.kana || '―' }}・{{ r.pref }}・{{ wareki(r.seijin_year) }}</div>
                     <div class="text-sm">〒{{ r.zip }} {{ r.address }}</div>
@@ -216,7 +249,11 @@
         </div>
         <div v-if="selection.count.value" class="md:hidden h-16" />
 
-        <DmStatusDialog v-model:open="editOpen" :person="editing" :api="api" @saved="onSaved" />
+        <DmStatusDialog v-model:open="editOpen" :person="editing" :api="api" :labels="labels" @saved="onSaved" @labels-changed="loadLabels" />
+        <template v-if="!api.isDummy">
+            <PersonLabelBulkDialog v-model:open="bulkOpen" :api="api" :labels="labels" :filters="queryFilters" :condition-text="conditionText" @done="onBulkDone" />
+            <PersonLabelManageDialog v-model:open="manageOpen" :api="api" :labels="labels" @changed="onLabelsEdited" />
+        </template>
         <MeiboCsvExportDialog v-if="!api.isDummy" v-model:open="exportOpen" :api="api" :ids="selection.list.value" />
     </AdminLayout>
 </template>
@@ -230,8 +267,11 @@ import DmStatusDialog from '@/Components/Meibo/DmStatusDialog.vue';
 import SourceBadge from '@/Components/Meibo/SourceBadge.vue';
 import DummyNotice from '@/Components/Meibo/DummyNotice.vue';
 import MeiboCsvExportDialog from '@/Components/Meibo/MeiboCsvExportDialog.vue';
-import { Search, Printer, ChartPie, ListChecks, ChevronLeft, ChevronRight, Inbox, X, Download } from 'lucide-vue-next';
-import { useMeiboApi, DM_STATUS_VARIANT, PAGE_SIZE, wareki, yearLabel, num } from '@/services/meibo';
+import PersonLabelChip from '@/Components/Meibo/PersonLabelChip.vue';
+import PersonLabelBulkDialog from '@/Components/Meibo/PersonLabelBulkDialog.vue';
+import PersonLabelManageDialog from '@/Components/Meibo/PersonLabelManageDialog.vue';
+import { Search, Printer, ChartPie, ListChecks, ChevronLeft, ChevronRight, Inbox, X, Download, Tag, Settings2 } from 'lucide-vue-next';
+import { useMeiboApi, DM_STATUS_VARIANT, PAGE_SIZE, wareki, yearLabel, num, labelColor } from '@/services/meibo';
 import { useMeiboSelection } from '@/composables/useMeiboSelection.js';
 import { useDebounceFn } from '@/composables/useDebounceFn.js';
 import { useToast } from '@/composables/useToast.js';
@@ -245,8 +285,9 @@ const selection = useMeiboSelection();
 const toast = useToast();
 const exportOpen = ref(false);
 
-const FILTER_KEYS = ['pref', 'seijin_year', 'status', 'source', 'q'];
-const SOURCE_LABELS = { r11: 'R11 成人名簿の人', other: 'R11 以外', yukata: '浴衣から来た人' };
+// labels はラベルの id を「,」でつないだ文字（URL にもそのまま残す）
+const FILTER_KEYS = ['pref', 'seijin_year', 'status', 'source', 'labels', 'q'];
+const SOURCE_LABELS = { r11: 'R11 成人名簿の人', other: 'R11 以外' };
 
 // 絞り込みは URL の ?pref=… にも残す（戻る・共有で同じ条件になる）
 const initial = (() => {
@@ -271,8 +312,33 @@ const sourceOptions = [
     { value: '', label: 'すべて' },
     { value: 'r11', label: 'R11 成人名簿の人' },
     { value: 'other', label: 'R11 以外' },
-    { value: 'yukata', label: '浴衣から来た人' },
 ];
+
+// ---- 名簿のラベル ----
+const labels = ref([]);
+const bulkOpen = ref(false);
+const manageOpen = ref(false);
+const selectedLabelIds = computed(() => String(filters.labels || '').split(',').map(Number).filter((n) => n > 0));
+const toggleLabel = (id) => {
+    const cur = selectedLabelIds.value;
+    filters.labels = (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]).join(',');
+};
+const labelNames = (ids) => ids.map((id) => labels.value.find((l) => l.id === id)?.name).filter(Boolean);
+const loadLabels = async () => {
+    if (api.isDummy) return;
+    try { labels.value = await api.personLabels(); } catch (e) { toast.danger(`ラベルを読み込めませんでした：${e.message}`); }
+};
+// 一括付与に渡す絞り込み（いま一覧に出している条件と同じ）
+const queryFilters = computed(() => ({ ...filters }));
+const conditionText = computed(() => (activeChips.value.length ? activeChips.value.map((c) => c.label).join('・') : '条件なし＝名簿の全員'));
+const onBulkDone = () => { loadLabels(); load(); };
+const onLabelsEdited = async () => {
+    await loadLabels();
+    // 消したラベルが絞り込みに残っていたら外す
+    const keep = selectedLabelIds.value.filter((id) => labels.value.some((l) => l.id === id));
+    if (keep.length !== selectedLabelIds.value.length) filters.labels = keep.join(',');
+    else load();
+};
 
 const activeChips = computed(() => FILTER_KEYS
     .filter((k) => filters[k])
@@ -280,6 +346,7 @@ const activeChips = computed(() => FILTER_KEYS
         key: k,
         label: k === 'seijin_year' ? yearLabel(filters[k])
             : k === 'source' ? SOURCE_LABELS[filters[k]]
+            : k === 'labels' ? `ラベル：${labelNames(selectedLabelIds.value).join('か') || '（不明）'}`
             : k === 'q' ? `「${filters[k]}」` : filters[k],
     })));
 
@@ -348,6 +415,7 @@ const onSaved = (updated) => {
 
 onMounted(async () => {
     try { opts.value = await api.options(); } catch { /* 選択肢が無くても検索はできる */ }
+    loadLabels();
     load();
 });
 </script>

@@ -134,9 +134,18 @@ class MeiboCsvExportTest extends TestCase
 
     public function test_all_preset_has_list_columns_in_list_order(): void
     {
-        $p1 = MeiboPerson::factory()->r11()->create(['pref' => '福井県', 'seijin_year' => 2029, 'kana' => 'イ', 'birth_date' => '2008-05-05', 'gender' => '女', 'yukata_trigger' => 'チラシ・SNS']);
+        $p1 = MeiboPerson::factory()->r11()->create(['pref' => '福井県', 'seijin_year' => 2029, 'kana' => 'イ', 'birth_date' => '2008-05-05', 'gender' => '女']);
+        // ラベル：p1 に「浴衣きっかけ」（note＝きっかけ）と「架空の印」、p3 に「架空の印」
+        $yukata = \App\Models\Meibo\MeiboLabel::create(['name' => \App\Models\Meibo\MeiboLabel::YUKATA]);
+        $mark = \App\Models\Meibo\MeiboLabel::create(['name' => '架空の印']);
         $p2 = MeiboPerson::factory()->create(['pref' => '岡山県', 'seijin_year' => 2030, 'kana' => 'ア']);
         $p3 = MeiboPerson::factory()->create(['pref' => '福井県', 'seijin_year' => 2028, 'kana' => 'ウ']);
+
+        \Illuminate\Support\Facades\DB::table('meibo_label_person')->insert([
+            ['label_id' => $yukata->id, 'person_id' => $p1->id, 'note' => 'チラシ・SNS', 'created_at' => now()],
+            ['label_id' => $mark->id, 'person_id' => $p1->id, 'note' => '', 'created_at' => now()],
+            ['label_id' => $mark->id, 'person_id' => $p3->id, 'note' => '', 'created_at' => now()],
+        ]);
 
         $res = $this->export($this->body([$p1->id, $p2->id, $p3->id], [
             'preset' => 'all',
@@ -146,14 +155,16 @@ class MeiboCsvExportTest extends TestCase
         $rows = $this->rows($res->streamedContent());
         $this->assertSame([
             '統合ID', '都道府県', '成人式年', '氏名', 'フリガナ', '郵便番号', '住所', '電話', '携帯',
-            '保護者氏名', 'DM状態', 'DM備考', '出所', '統合件数', '浴衣きっかけ',
+            '保護者氏名', 'DM状態', 'DM備考', '出所', '統合件数', 'ラベル', '浴衣きっかけ',
         ], $rows[0]);
         // 一覧の並び：県 → 成人式年 → フリガナ
         $this->assertSame([$p2->master_code, $p3->master_code, $p1->master_code], array_column(array_slice($rows, 1), 0));
         // 成人式年は西暦の数字
         $this->assertSame('2029', $rows[3][2]);
         // 浴衣から来た人はきっかけが入り、それ以外は空
-        $this->assertSame(['', '', 'チラシ・SNS'], array_column(array_slice($rows, 1), 14));
+        $this->assertSame(['', '', 'チラシ・SNS'], array_column(array_slice($rows, 1), 15));
+        // ラベルは名前の順に「、」でつなぐ（付いていない人は空）
+        $this->assertSame(['', '架空の印', '架空の印、浴衣きっかけ'], array_column(array_slice($rows, 1), 14));
         // 生年月日・性別は出ない
         $this->assertStringNotContainsString('2008-05-05', $res->streamedContent());
     }

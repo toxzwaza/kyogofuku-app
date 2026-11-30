@@ -14,7 +14,9 @@ const toError = (e) => {
     const d = e.response?.data;
     const first = d?.errors ? Object.values(d.errors).flat()[0] : null;
     const err = new Error(first || d?.message || e.message);
-    if (e.response?.status === 409) err.code = 'name_taken';
+    // 409：同じ名前（name_taken）・一括の人数が変わった（count_changed）。サーバーの code を優先する
+    if (e.response?.status === 409) err.code = d?.code || 'name_taken';
+    err.data = d || null;
     if (e.response?.status === 404) err.message = first || '見つかりません';
     throw err;
 };
@@ -80,6 +82,22 @@ export const dbAdapter = {
             return toError(e);
         }
     },
+    // ---- 名簿のラベル ----
+    // 一覧（[{ id, name, color, count }]。名前の順）
+    personLabels: () => get('/person-labels'),
+    // 作る・名前と色を変える：同じ名前があれば 409（code: 'name_taken'）
+    createPersonLabel: (l) => send('post', '/person-labels', l),
+    updatePersonLabel: (id, l) => send('put', `/person-labels/${id}`, l),
+    // 消す（付いていた分も消える。人は消えない）→ { removed }
+    deletePersonLabel: (id) => send('delete', `/person-labels/${id}`),
+    // いまの絞り込みに合う人数 → { matched, already, to_attach }
+    bulkLabelPreview: (id, filters) => get(`/person-labels/${id}/bulk-preview`, filters),
+    // いまの絞り込みに合う人全員に付ける（attach）・から外す（detach）。人数が変わっていたら 409（code: 'count_changed'）
+    bulkLabel: (id, filters, action, expectedCount) =>
+        send('post', `/person-labels/${id}/bulk`, { ...clean(filters), action, expected_count: expectedCount }),
+    // 1 人に付ける・外す → 一覧の 1 行（labels つき）
+    attachLabel: (personId, labelId) => send('post', `/persons/${personId}/labels/${labelId}`),
+    detachLabel: (personId, labelId) => send('delete', `/persons/${personId}/labels/${labelId}`),
     stats: () => get('/stats'),
     map: (params) => get('/map', params),
 };

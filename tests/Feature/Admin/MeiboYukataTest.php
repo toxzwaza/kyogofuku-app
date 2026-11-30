@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Meibo\MeiboLabel;
 use App\Models\Meibo\MeiboPerson;
 use App\Models\Shop;
 use App\Models\User;
@@ -9,12 +10,14 @@ use App\Services\Meibo\MeiboCsvExport;
 use App\Services\Meibo\MeiboYukataMarker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\TestCase;
 
 /**
- * 浴衣から来た人の印（meibo:mark-yukata・一覧の絞り込み・CSV）。taskboard page-126。CSV・人はすべて架空。
+ * 浴衣から来た人のラベル「浴衣きっかけ」（meibo:mark-yukata・一覧の絞り込み・CSV）。taskboard page-126。CSV・人はすべて架空。
+ * きっかけの値はラベルの note（meibo_label_person.note）に入る。
  */
 class MeiboYukataTest extends TestCase
 {
@@ -65,12 +68,39 @@ class MeiboYukataTest extends TestCase
         return $path;
     }
 
+    /** 架空の R11 の人。yukata_trigger を渡すと、その値を note にしてラベル「浴衣きっかけ」を付けておく */
     private function person(array $over = []): MeiboPerson
     {
-        return MeiboPerson::factory()->r11()->create($over + [
+        $trigger = $over['yukata_trigger'] ?? null;
+        unset($over['yukata_trigger']);
+        $p = MeiboPerson::factory()->r11()->create($over + [
             'name' => '架空　花子', 'kana' => 'カクウ　ハナコ', 'zip' => '910-0001', 'address' => '福井県福井市架空町1丁目2-3',
             'tel' => '0776-00-0001', 'mobile' => null,
         ]);
+        if ($trigger !== null) {
+            DB::table('meibo_label_person')->insert(['label_id' => $this->yukataLabel()->id, 'person_id' => $p->id, 'note' => $trigger, 'created_at' => now()]);
+        }
+
+        return $p;
+    }
+
+    private function yukataLabel(): MeiboLabel
+    {
+        return MeiboLabel::findOrCreateByName(MeiboLabel::YUKATA, 'pink');
+    }
+
+    /** その人のラベル「浴衣きっかけ」の note（付いていなければ null） */
+    private function trig(MeiboPerson $p): ?string
+    {
+        $v = DB::table('meibo_label_person as lp')->join('meibo_labels as l', 'l.id', '=', 'lp.label_id')
+            ->where('l.name', MeiboLabel::YUKATA)->where('lp.person_id', $p->id)->value('lp.note');
+
+        return $v === null ? null : (string) $v;
+    }
+
+    private function yukataCount(): int
+    {
+        return DB::table('meibo_label_person as lp')->join('meibo_labels as l', 'l.id', '=', 'lp.label_id')->where('l.name', MeiboLabel::YUKATA)->count();
     }
 
     private function mark(string $file, array $opts = []): array
@@ -109,12 +139,12 @@ class MeiboYukataTest extends TestCase
         [$code, $out] = $this->mark($file, ['--no-backup' => true]);
 
         $this->assertSame(0, $code, $out);
-        $this->assertSame('Webサイト', $byTel->fresh()->yukata_trigger);
-        $this->assertSame('チラシ・SNS', $byTwo->fresh()->yukata_trigger);
-        $this->assertNull($oneOnly->fresh()->yukata_trigger);
-        $this->assertSame('未記入', $unwritten->fresh()->yukata_trigger);
-        $this->assertNull($noYukata->fresh()->yukata_trigger);
-        $this->assertSame(3, MeiboPerson::yukata()->count());
+        $this->assertSame('Webサイト', $this->trig($byTel));
+        $this->assertSame('チラシ・SNS', $this->trig($byTwo));
+        $this->assertNull($this->trig($oneOnly));
+        $this->assertSame('未記入', $this->trig($unwritten));
+        $this->assertNull($this->trig($noYukata));
+        $this->assertSame(3, $this->yukataCount());
         // 内訳は件数と理由だけ（氏名・電話は出さない）
         $this->assertStringContainsString('氏名が名簿にいない', $out);
         $this->assertStringContainsString('氏名は合うが一致が1項目以下', $out);
@@ -164,12 +194,12 @@ class MeiboYukataTest extends TestCase
 
         $s = app(MeiboYukataMarker::class)->run($file, true);
 
-        $this->assertSame('チラシ', $strong->fresh()->yukata_trigger);
-        $this->assertNull($weak->fresh()->yukata_trigger);
-        $this->assertSame('SNS', $r11->fresh()->yukata_trigger);
-        $this->assertNull($notR11->fresh()->yukata_trigger);
-        $this->assertNull($amb1->fresh()->yukata_trigger);
-        $this->assertNull($amb2->fresh()->yukata_trigger);
+        $this->assertSame('チラシ', $this->trig($strong));
+        $this->assertNull($this->trig($weak));
+        $this->assertSame('SNS', $this->trig($r11));
+        $this->assertNull($this->trig($notR11));
+        $this->assertNull($this->trig($amb1));
+        $this->assertNull($this->trig($amb2));
         $this->assertSame(1, $s['narrowed_by_hits']);
         $this->assertSame(1, $s['narrowed_by_r11']);
         $this->assertSame(1, $s['ambiguous']);
@@ -182,7 +212,7 @@ class MeiboYukataTest extends TestCase
 
         $this->mark($file, ['--no-backup' => true]);
 
-        $this->assertSame('口コミ', $p->fresh()->yukata_trigger);
+        $this->assertSame('口コミ', $this->trig($p));
     }
 
     public function test_written_value_wins_over_unwritten_for_same_person(): void
@@ -195,7 +225,7 @@ class MeiboYukataTest extends TestCase
 
         $s = app(MeiboYukataMarker::class)->run($file, true);
 
-        $this->assertSame('チラシ', $p->fresh()->yukata_trigger);
+        $this->assertSame('チラシ', $this->trig($p));
         $this->assertSame(1, $s['persons']);
         $this->assertSame(1, $s['same_person_rows']);
     }
@@ -208,7 +238,7 @@ class MeiboYukataTest extends TestCase
         [$code, $out] = $this->mark($file, ['--no-backup' => true]);
 
         $this->assertSame(0, $code);
-        $this->assertSame('紹介', $p->fresh()->yukata_trigger);
+        $this->assertSame('紹介', $this->trig($p));
         $this->assertStringContainsString('決まった値', $out);
         $this->assertStringContainsString('紹介（1）', $out);
     }
@@ -220,7 +250,7 @@ class MeiboYukataTest extends TestCase
 
         $this->mark($file, ['--no-backup' => true]);
 
-        $this->assertSame('チラシ', $p->fresh()->yukata_trigger);
+        $this->assertSame('チラシ', $this->trig($p));
     }
 
     // ---------------------------------------------------------------- 書き込みの安全
@@ -234,7 +264,7 @@ class MeiboYukataTest extends TestCase
 
         $this->assertSame(0, $code);
         $this->assertStringContainsString('--dry-run', $out);
-        $this->assertNull($p->fresh()->yukata_trigger);
+        $this->assertNull($this->trig($p));
         $this->assertDirectoryDoesNotExist($this->tmp . '/backup');
     }
 
@@ -253,7 +283,7 @@ class MeiboYukataTest extends TestCase
         $this->assertSame(1, $s['unchanged']);
 
         $after = $p->fresh();
-        $this->assertSame('チラシ', $after->yukata_trigger);
+        $this->assertSame('チラシ', $this->trig($p));
         $this->assertSame($before, $after->only(array_keys($before)));
     }
 
@@ -265,7 +295,7 @@ class MeiboYukataTest extends TestCase
         $s = app(MeiboYukataMarker::class)->run($file, true);
 
         $this->assertSame(1, $s['changed']);
-        $this->assertSame('SNS', $p->fresh()->yukata_trigger);
+        $this->assertSame('SNS', $this->trig($p));
     }
 
     public function test_file_without_yukata_column_fails(): void
@@ -296,7 +326,7 @@ class MeiboYukataTest extends TestCase
 
         $this->assertSame(0, $code, Artisan::output());
         $this->assertSame('福井市架空町9-9', $p->fresh()->address);
-        $this->assertSame('チラシ', $p->fresh()->yukata_trigger);
+        $this->assertSame('チラシ', $this->trig($p));
     }
 
     // ---------------------------------------------------------------- 一覧・CSV
@@ -309,16 +339,18 @@ class MeiboYukataTest extends TestCase
         return $user;
     }
 
-    public function test_list_filters_yukata_and_returns_trigger(): void
+    public function test_list_filters_by_yukata_label_and_returns_note(): void
     {
         $y = $this->person(['yukata_trigger' => '未記入']);
         $this->person(['name' => '架空　凛']);
-        MeiboPerson::factory()->create(['yukata_trigger' => '']);
+        MeiboPerson::factory()->create();
 
-        $res = $this->actingAs($this->manager())->getJson(route('admin.meibo.data.persons.index', ['source' => 'yukata']))->assertOk();
+        $res = $this->actingAs($this->manager())->getJson(route('admin.meibo.data.persons.index', ['labels' => (string) $this->yukataLabel()->id]))->assertOk();
 
-        $res->assertJsonPath('total', 1)->assertJsonPath('items.0.id', $y->id)->assertJsonPath('items.0.yukata_trigger', '未記入');
-        $this->actingAs($this->manager())->getJson(route('admin.meibo.data.persons.index', ['source' => 'x']))->assertStatus(422);
+        $res->assertJsonPath('total', 1)->assertJsonPath('items.0.id', $y->id)
+            ->assertJsonPath('items.0.labels.0.name', MeiboLabel::YUKATA)->assertJsonPath('items.0.labels.0.note', '未記入');
+        // 出所の「浴衣」は無くなった（ラベルで絞る）
+        $this->actingAs($this->manager())->getJson(route('admin.meibo.data.persons.index', ['source' => 'yukata']))->assertStatus(422);
     }
 
     public function test_csv_can_add_yukata_column(): void

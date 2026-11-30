@@ -268,6 +268,16 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
         Route::post('/templates', [AdminMeiboController::class, 'storeTemplate'])->name('templates.store');
         Route::put('/templates/{template}', [AdminMeiboController::class, 'updateTemplate'])->whereNumber('template')->name('templates.update');
         Route::delete('/templates/{template}', [AdminMeiboController::class, 'destroyTemplate'])->whereNumber('template')->name('templates.destroy');
+        // 名簿の人に付けるラベル（浴衣きっかけ・R11成人顧客妹など）。宛名ラベルの PDF（/labels）とは別
+        Route::get('/person-labels', [AdminMeiboController::class, 'personLabels'])->name('person-labels.index');
+        Route::post('/person-labels', [AdminMeiboController::class, 'storePersonLabel'])->name('person-labels.store');
+        Route::put('/person-labels/{label}', [AdminMeiboController::class, 'updatePersonLabel'])->whereNumber('label')->name('person-labels.update');
+        Route::delete('/person-labels/{label}', [AdminMeiboController::class, 'destroyPersonLabel'])->whereNumber('label')->name('person-labels.destroy');
+        // いまの絞り込みに合う人全員に付ける・外す（preview は人数だけ）
+        Route::get('/person-labels/{label}/bulk-preview', [AdminMeiboController::class, 'bulkPreviewPersonLabel'])->whereNumber('label')->name('person-labels.bulk-preview');
+        Route::post('/person-labels/{label}/bulk', [AdminMeiboController::class, 'bulkPersonLabel'])->whereNumber('label')->name('person-labels.bulk');
+        Route::post('/persons/{person}/labels/{label}', [AdminMeiboController::class, 'attachPersonLabel'])->whereNumber('person')->whereNumber('label')->name('persons.labels.attach');
+        Route::delete('/persons/{person}/labels/{label}', [AdminMeiboController::class, 'detachPersonLabel'])->whereNumber('person')->whereNumber('label')->name('persons.labels.detach');
         // ラベル PDF（選んだ人の id を POST。応答は PDF、件数は X-Label-Count）
         Route::post('/labels', [AdminMeiboController::class, 'labelsPdf'])->name('labels');
         // CSV（選んだ人の id と列・宛名・文字コードを POST。応答は CSV、件数は X-Export-Count）。preview は出力前の件数と CP932 に無い字の件数

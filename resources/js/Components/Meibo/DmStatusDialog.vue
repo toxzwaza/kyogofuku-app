@@ -9,8 +9,30 @@
                 <dt class="text-brand-text-muted text-xs pt-0.5">保護者</dt>
                 <dd>{{ person.guardian_name || '―' }}</dd>
                 <dt class="text-brand-text-muted text-xs pt-0.5">出所</dt>
-                <dd><SourceBadge :source-versions="person.source_versions" :merge-count="person.merge_count" :yukata-trigger="person.yukata_trigger" /></dd>
+                <dd><SourceBadge :source-versions="person.source_versions" :merge-count="person.merge_count" /></dd>
             </dl>
+
+            <!-- ラベル（付け外しはその場で保存する。DM状態の「保存」とは別） -->
+            <div v-if="!api.isDummy">
+                <div class="text-xs font-medium text-brand-text-muted mb-1.5">ラベル</div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <PersonLabelChip
+                        v-for="l in personLabels"
+                        :key="l.id"
+                        :name="l.name"
+                        :color="l.color"
+                        :note="l.note"
+                        size="md"
+                        removable
+                        :busy="labelBusy"
+                        @remove="detach(l)"
+                    />
+                    <span v-if="!personLabels.length" class="text-xs text-brand-text-subtle">付いていません</span>
+                    <div v-if="addable.length" class="w-44">
+                        <UiSelect v-model="addId" size="sm" :options="[{ value: '', label: '＋ ラベルを付ける' }, ...addable]" :disabled="labelBusy" aria-label="付けるラベル" />
+                    </div>
+                </div>
+            </div>
 
             <fieldset>
                 <legend class="text-xs font-medium text-brand-text-muted mb-1.5">DM状態</legend>
@@ -58,9 +80,10 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
-import { UiDialog, UiButton, UiBadge, UiInput, UiFormField } from '@/Components/UI';
+import { ref, watch, computed } from 'vue';
+import { UiDialog, UiButton, UiBadge, UiInput, UiFormField, UiSelect } from '@/Components/UI';
 import SourceBadge from '@/Components/Meibo/SourceBadge.vue';
+import PersonLabelChip from '@/Components/Meibo/PersonLabelChip.vue';
 import { useToast } from '@/composables/useToast.js';
 import { DM_STATUSES, DM_STATUS_VARIANT, DM_STATUS_HINT } from '@/services/meibo/constants.js';
 
@@ -68,8 +91,10 @@ const props = defineProps({
     open: { type: Boolean, default: false },
     person: { type: Object, default: null },
     api: { type: Object, required: true },
+    // 名簿のラベルの一覧（[{ id, name, color, count }]）。付ける候補に使う
+    labels: { type: Array, default: () => [] },
 });
-const emit = defineEmits(['update:open', 'saved']);
+const emit = defineEmits(['update:open', 'saved', 'labels-changed']);
 const toast = useToast();
 
 const status = ref('送付可');
@@ -90,6 +115,38 @@ watch(() => [props.open, props.person?.id], async ([isOpen]) => {
         loadingLogs.value = false;
     }
 }, { immediate: true });
+
+// ---- ラベルの付け外し ----
+const personLabels = ref([]);
+const addId = ref('');
+const labelBusy = ref(false);
+watch(() => [props.open, props.person], () => { personLabels.value = [...(props.person?.labels || [])]; addId.value = ''; }, { immediate: true });
+const addable = computed(() => props.labels
+    .filter((l) => !personLabels.value.some((x) => x.id === l.id))
+    .map((l) => ({ value: String(l.id), label: l.name })));
+
+const applyLabel = async (fn, okText) => {
+    labelBusy.value = true;
+    try {
+        const updated = await fn();
+        personLabels.value = updated.labels || [];
+        // 状態・メモは保存前の入力を残す（ラベルだけを一覧に返す）
+        emit('saved', { id: updated.id, labels: updated.labels || [] });
+        emit('labels-changed');
+        toast.success(okText);
+    } catch (e) {
+        toast.danger(`ラベルを変えられませんでした：${e.message}`);
+    } finally {
+        labelBusy.value = false;
+        addId.value = '';
+    }
+};
+watch(addId, (id) => {
+    if (!id || !props.person) return;
+    const l = props.labels.find((x) => String(x.id) === id);
+    applyLabel(() => props.api.attachLabel(props.person.id, id), `「${l?.name}」を付けました。`);
+});
+const detach = (l) => applyLabel(() => props.api.detachLabel(props.person.id, l.id), `「${l.name}」を外しました。`);
 
 const fmt = (s) => String(s || '').replace('T', ' ').slice(0, 16);
 

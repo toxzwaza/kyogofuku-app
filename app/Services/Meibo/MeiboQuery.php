@@ -13,17 +13,18 @@ use Illuminate\Support\Facades\DB;
  */
 class MeiboQuery
 {
-    /** 一覧で返す項目（画面が使う 16 項目だけ。生年月日・性別・保護者フリガナは返さない） */
+    /** 一覧で返す項目（画面が使う 15 項目だけ。生年月日・性別・保護者フリガナは返さない）。ほかにラベル（labels）を付けて返す */
     public const LIST_COLUMNS = [
         'id', 'master_code', 'pref', 'seijin_year', 'name', 'kana', 'zip', 'address', 'tel', 'mobile',
-        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'yukata_trigger',
+        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count',
     ];
 
     /** キーワードで探す列 */
     private const KEYWORD_COLUMNS = ['name', 'kana', 'guardian_name', 'address', 'zip', 'tel', 'mobile'];
 
     /**
-     * 絞り込み：pref・seijin_year・status・source（r11／other／yukata＝浴衣から来た人）・q（キーワード。全角・半角スペースの違いは無視）
+     * 絞り込み：pref・seijin_year・status・source（r11／other）・labels（ラベルの id の配列。どれかが付いている人）・
+     * q（キーワード。全角・半角スペースの違いは無視）
      */
     public function filtered(array $f): Builder
     {
@@ -41,8 +42,9 @@ class MeiboQuery
             $q->fromR11();
         } elseif (($f['source'] ?? '') === 'other') {
             $q->notFromR11();
-        } elseif (($f['source'] ?? '') === 'yukata') {
-            $q->yukata();
+        }
+        if (! empty($f['labels'])) {
+            $q->withAnyLabel($f['labels']);
         }
         $kw = self::normalizeKeyword($f['q'] ?? '');
         if ($kw !== '') {
@@ -85,7 +87,9 @@ class MeiboQuery
             ->forPage(max(1, $page), $pageSize)
             ->get(self::LIST_COLUMNS);
 
-        return ['items' => $items->map(fn ($p) => self::listItem($p))->all(), 'total' => $total];
+        $labels = self::labelsFor($items->pluck('id')->all());
+
+        return ['items' => $items->map(fn ($p) => self::listItem($p, $labels[$p->id] ?? []))->all(), 'total' => $total];
     }
 
     /** 全選択用：絞り込みに合う人の id（一覧と同じ並び） */
@@ -98,8 +102,9 @@ class MeiboQuery
     public function byIds(array $ids): array
     {
         $rows = MeiboPerson::whereIn('id', $ids)->get(self::LIST_COLUMNS)->keyBy('id');
+        $labels = self::labelsFor($rows->keys()->all());
 
-        return collect($ids)->map(fn ($id) => $rows->get($id))->filter()->map(fn ($p) => self::listItem($p))->values()->all();
+        return collect($ids)->map(fn ($id) => $rows->get($id))->filter()->map(fn ($p) => self::listItem($p, $labels[$p->id] ?? []))->values()->all();
     }
 
     /** 選んだ人の件数と、うち R11 成人名簿の人の数（全選択の 5 万件でも URL に載せずに数えるため POST で受ける） */
@@ -127,7 +132,7 @@ class MeiboQuery
                 'changed_by' => $l->changedBy?->name ?? '（取り込み）',
             ])->all();
 
-        return self::listItem($p) + ['logs' => $logs];
+        return self::listItem($p, self::labelsFor([$p->id])[$p->id] ?? []) + ['logs' => $logs];
     }
 
     public function stats(): array
@@ -266,8 +271,31 @@ class MeiboQuery
         return mb_substr($addr, 0, 6);
     }
 
-    /** 画面の 1 行の形（管理番号は code。空は ''） */
-    public static function listItem(MeiboPerson $p): array
+    /**
+     * 人ごとに付いているラベル（[{id, name, color, note}]。ラベル名の順）
+     *
+     * @param  int[]  $personIds
+     * @return array<int, array<int, array>>
+     */
+    public static function labelsFor(array $personIds): array
+    {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($personIds)), 1000) as $part) {
+            $rows = DB::table('meibo_label_person as lp')
+                ->join('meibo_labels as l', 'l.id', '=', 'lp.label_id')
+                ->whereIn('lp.person_id', $part)
+                ->orderBy('l.name')->orderBy('l.id')
+                ->get(['lp.person_id', 'l.id', 'l.name', 'l.color', 'lp.note']);
+            foreach ($rows as $r) {
+                $out[(int) $r->person_id][] = ['id' => (int) $r->id, 'name' => $r->name, 'color' => (string) $r->color, 'note' => (string) $r->note];
+            }
+        }
+
+        return $out;
+    }
+
+    /** 画面の 1 行の形（管理番号は code。空は ''）。$labels を渡さなければその人のラベルを読む */
+    public static function listItem(MeiboPerson $p, ?array $labels = null): array
     {
         $s = fn ($v) => $v === null ? '' : (string) $v;
 
@@ -287,7 +315,7 @@ class MeiboQuery
             'dm_note' => $s($p->dm_note),
             'source_versions' => $s($p->source_versions),
             'merge_count' => (int) $p->merge_count,
-            'yukata_trigger' => $s($p->yukata_trigger),
+            'labels' => $labels ?? (self::labelsFor([$p->id])[$p->id] ?? []),
         ];
     }
 

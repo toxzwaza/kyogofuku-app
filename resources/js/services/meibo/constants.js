@@ -54,3 +54,22 @@ export const DEFAULT_LABEL_FORM = {
     sender_address: '福井県福井市花堂南1-2-1',
     sender_company: '(株)京呉服　平田',
 };
+
+/**
+ * 名簿のラベル（浴衣きっかけ・R11成人顧客妹など）の色。サーバーの MeiboLabel::COLORS と同じ並び。
+ * 点の色だけを使い、地は中立の色にする（明るい・暗いどちらの画面でも読めるように）
+ */
+export const LABEL_COLORS = {
+    gray: '#8a8f98',
+    red: '#d64545',
+    orange: '#e07b2f',
+    amber: '#d9a21b',
+    green: '#3f9e5a',
+    teal: '#2a9d8f',
+    blue: '#3b7dd8',
+    indigo: '#5a5fd6',
+    purple: '#8e4ec6',
+    pink: '#d94f8c',
+};
+export const LABEL_COLOR_NAMES = Object.keys(LABEL_COLORS);
+export const labelColor = (c) => LABEL_COLORS[c] || LABEL_COLORS.gray;

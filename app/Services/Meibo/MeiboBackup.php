@@ -5,7 +5,7 @@ namespace App\Services\Meibo;
 use Illuminate\Support\Facades\DB;
 
 /**
- * meibo:import の前に取るバックアップ。meibo_persons・meibo_dm_logs を gzip の CSV にして
+ * meibo:import の前に取るバックアップ。meibo_persons・meibo_dm_logs・ラベル（meibo_labels・meibo_label_person）を gzip の CSV にして
  * storage/app/private/meibo_backup/ に日付付きで置く（フォルダ 0700・ファイル 0600。git の対象外）。
  * 残す日数は config('meibo.backup_keep_days')（既定 30）。古いものはバックアップのたびに消す。
  *
@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  */
 class MeiboBackup
 {
-    public const TABLES = ['meibo_persons', 'meibo_dm_logs'];
+    public const TABLES = ['meibo_persons', 'meibo_dm_logs', 'meibo_labels', 'meibo_label_person'];
 
     public static function dir(): string
     {

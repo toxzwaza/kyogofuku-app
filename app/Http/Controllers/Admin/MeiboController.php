@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CsvExportLog;
 use App\Models\Meibo\MeiboDmLog;
+use App\Models\Meibo\MeiboLabel;
 use App\Models\Meibo\MeiboLabelTemplate;
 use App\Models\Meibo\MeiboPerson;
 use App\Services\Meibo\LabelPdf;
@@ -543,6 +544,205 @@ class MeiboController extends Controller
         return ($e->errorInfo[1] ?? null) === 1062 || str_contains($e->getMessage(), 'UNIQUE');
     }
 
+    // ---------------------------------------------------------------- 名簿のラベル（浴衣きっかけ・R11成人顧客妹など）
+
+    /** ラベルの一覧（付いている人数つき。名前の順） */
+    public function personLabels()
+    {
+        $this->ensureDb();
+
+        return response()->json($this->labelList());
+    }
+
+    /** 作る。同じ名前があれば 409 */
+    public function storePersonLabel(Request $request)
+    {
+        $this->ensureDb();
+        $data = $this->personLabelInput($request);
+        if (MeiboLabel::where('name', $data['name'])->exists()) {
+            return $this->labelNameTaken($data['name']);
+        }
+        try {
+            $label = MeiboLabel::create($data);
+        } catch (QueryException $e) {
+            if ($this->isDuplicate($e)) {
+                return $this->labelNameTaken($data['name']);
+            }
+            throw $e;
+        }
+        $this->logSummary($request, 'create', 'admin.meibo.data.person-labels.store', "名簿のラベルを作成（{$label->name}）", ['label_id' => $label->id]);
+
+        return response()->json($this->labelItem($label), 201);
+    }
+
+    /** 名前・色を変える。ほかのラベルと同じ名前なら 409 */
+    public function updatePersonLabel(Request $request, MeiboLabel $label)
+    {
+        $this->ensureDb();
+        $data = $this->personLabelInput($request);
+        if (MeiboLabel::where('name', $data['name'])->whereKeyNot($label->id)->exists()) {
+            return $this->labelNameTaken($data['name']);
+        }
+        $old = $label->name;
+        try {
+            $label->update($data);
+        } catch (QueryException $e) {
+            if ($this->isDuplicate($e)) {
+                return $this->labelNameTaken($data['name']);
+            }
+            throw $e;
+        }
+        $this->logSummary($request, 'update', 'admin.meibo.data.person-labels.update', "名簿のラベルを変更（{$old}→{$label->name}）", ['label_id' => $label->id]);
+
+        return response()->json($this->labelItem($label->fresh()));
+    }
+
+    /** 消す（付いていた分も消える。人は消えない）。画面で人数を見せて確認してから呼ぶ */
+    public function destroyPersonLabel(Request $request, MeiboLabel $label)
+    {
+        $this->ensureDb();
+        $count = DB::table('meibo_label_person')->where('label_id', $label->id)->count();
+        $name = $label->name;
+        $label->delete();
+        $this->logSummary($request, 'delete', 'admin.meibo.data.person-labels.destroy', "名簿のラベルを削除（{$name}・付いていた {$count} 人）", ['count' => $count]);
+
+        return response()->json(['ok' => true, 'removed' => $count]);
+    }
+
+    /** 一括の前に：いまの絞り込みに合う人数・もう付いている人数・新しく付く人数 */
+    public function bulkPreviewPersonLabel(Request $request, MeiboLabel $label)
+    {
+        $this->ensureDb();
+
+        return response()->json($this->bulkCounts($this->filters($request), $label));
+    }
+
+    /**
+     * いまの絞り込みに合う人全員に付ける（attach）／から外す（detach）。
+     * 画面で見せた人数（expected_count＝絞り込みに合う人数）と今の人数が違えば 409（その間に名簿が変わった）。
+     * 付けるときはもう付いている人に重ねない（note もそのまま）。1 つの SQL で入れる（5 万人でも行を持たない）。
+     */
+    public function bulkPersonLabel(Request $request, MeiboLabel $label)
+    {
+        $this->ensureDb();
+        $v = $request->validate([
+            'action' => ['required', Rule::in(['attach', 'detach'])],
+            'expected_count' => ['required', 'integer', 'min:0'],
+        ]);
+        $f = $this->filters($request);
+        $counts = $this->bulkCounts($f, $label);
+        if ($counts['matched'] !== (int) $v['expected_count']) {
+            return response()->json([
+                'message' => "絞り込みに合う人数が変わりました（{$v['expected_count']} 人 → {$counts['matched']} 人）。もう一度確かめてください",
+                'code' => 'count_changed',
+                'counts' => $counts,
+            ], 409);
+        }
+
+        $changed = DB::transaction(function () use ($f, $label, $v) {
+            $ids = $this->query->filtered($f)->toBase()->select('meibo_persons.id');
+            if ($v['action'] === 'attach') {
+                $sel = $this->query->filtered($f)->toBase()
+                    ->whereNotExists(fn ($s) => $s->from('meibo_label_person as x')
+                        ->whereColumn('x.person_id', 'meibo_persons.id')->where('x.label_id', $label->id))
+                    ->selectRaw('?, meibo_persons.id, ?, ?', [$label->id, '', now()]);
+
+                return DB::table('meibo_label_person')->insertUsing(['label_id', 'person_id', 'note', 'created_at'], $sel);
+            }
+
+            // MySQL は消す表を副問い合わせで読めないので、id を 5,000 人ずつ読んで消す
+            $n = 0;
+            foreach ($ids->pluck('meibo_persons.id')->chunk(5000) as $part) {
+                $n += DB::table('meibo_label_person')->where('label_id', $label->id)->whereIn('person_id', $part->all())->delete();
+            }
+
+            return $n;
+        });
+
+        $verb = $v['action'] === 'attach' ? '付与' : '解除';
+        $this->logSummary(
+            $request,
+            'update',
+            'admin.meibo.data.person-labels.bulk',
+            "名簿のラベル「{$label->name}」を一括{$verb}（絞り込み {$counts['matched']} 人・変わった {$changed} 人）",
+            ['label_id' => $label->id, 'action' => $v['action'], 'matched' => $counts['matched'], 'changed' => $changed],
+        );
+
+        return response()->json(['changed' => $changed] + $this->bulkCounts($f, $label));
+    }
+
+    /** 1 人に付ける（もう付いていれば何もしない） */
+    public function attachPersonLabel(Request $request, MeiboPerson $person, MeiboLabel $label)
+    {
+        $this->ensureDb();
+        $added = DB::table('meibo_label_person')->insertOrIgnore([
+            'label_id' => $label->id, 'person_id' => $person->id, 'note' => '', 'created_at' => now(),
+        ]);
+        if ($added) {
+            $this->logSummary($request, 'update', 'admin.meibo.data.persons.labels.attach', "名簿 {$person->master_code} にラベル「{$label->name}」を付与", ['label_id' => $label->id], null, $person->id);
+        }
+
+        return response()->json(MeiboQuery::listItem($person->fresh()));
+    }
+
+    /** 1 人から外す */
+    public function detachPersonLabel(Request $request, MeiboPerson $person, MeiboLabel $label)
+    {
+        $this->ensureDb();
+        $removed = DB::table('meibo_label_person')->where('label_id', $label->id)->where('person_id', $person->id)->delete();
+        if ($removed) {
+            $this->logSummary($request, 'update', 'admin.meibo.data.persons.labels.detach', "名簿 {$person->master_code} からラベル「{$label->name}」を解除", ['label_id' => $label->id], null, $person->id);
+        }
+
+        return response()->json(MeiboQuery::listItem($person->fresh()));
+    }
+
+    /** 絞り込みに合う人数（matched）・うちもう付いている人数（already）・新しく付く人数（to_attach） */
+    private function bulkCounts(array $f, MeiboLabel $label): array
+    {
+        $matched = $this->query->filtered($f)->count();
+        $already = $this->query->filtered($f)->withAnyLabel([$label->id])->count();
+
+        return ['matched' => $matched, 'already' => $already, 'to_attach' => $matched - $already];
+    }
+
+    private function labelList(): array
+    {
+        $counts = DB::table('meibo_label_person')->select('label_id', DB::raw('COUNT(*) as c'))->groupBy('label_id')->pluck('c', 'label_id');
+
+        return MeiboLabel::orderBy('name')->orderBy('id')->get()
+            ->map(fn ($l) => $this->labelItem($l, (int) ($counts[$l->id] ?? 0)))->all();
+    }
+
+    private function labelItem(MeiboLabel $l, ?int $count = null): array
+    {
+        return [
+            'id' => $l->id,
+            'name' => $l->name,
+            'color' => (string) $l->color,
+            'count' => $count ?? DB::table('meibo_label_person')->where('label_id', $l->id)->count(),
+        ];
+    }
+
+    private function personLabelInput(Request $request): array
+    {
+        $request->merge(['name' => trim((string) $request->input('name', ''))]);
+        $v = $request->validate([
+            'name' => ['required', 'string', 'max:60'],
+            'color' => ['nullable', Rule::in(MeiboLabel::COLORS)],
+        ], [
+            'name.required' => 'ラベル名を入れてください',
+            'name.max' => 'ラベル名は 60 字までです',
+        ]);
+
+        return ['name' => $v['name'], 'color' => $v['color'] ?? null];
+    }
+
+    private function labelNameTaken(string $name): JsonResponse
+    {
+        return response()->json(['message' => "「{$name}」という名前のラベルがすでにあります", 'code' => 'name_taken'], 409);
+    }
+
     // ---------------------------------------------------------------- 共通
 
     /** 絞り込みの値（形の違う値は捨てる） */
@@ -552,11 +752,15 @@ class MeiboController extends Controller
             'pref' => ['nullable', 'string', 'max:10'],
             'seijin_year' => ['nullable', 'integer', 'between:1900,2200'],
             'status' => ['nullable', Rule::in(MeiboPerson::STATUSES)],
-            'source' => ['nullable', Rule::in(['r11', 'other', 'yukata'])],
+            'source' => ['nullable', Rule::in(['r11', 'other'])],
             'q' => ['nullable', 'string', 'max:100'],
+            // ラベルの id（配列か「,」区切り）。どれかが付いている人
+            'labels' => ['nullable'],
+            'labels.*' => ['integer'],
         ]);
+        $v['labels'] = MeiboQuery::cleanIds($v['labels'] ?? [], 50);
 
-        return array_filter($v, fn ($x) => $x !== null && $x !== '');
+        return array_filter($v, fn ($x) => $x !== null && $x !== '' && $x !== []);
     }
 
     /** データの JSON ルートは db のときだけ開ける（ダミーのあいだは本物の表を読ませない） */

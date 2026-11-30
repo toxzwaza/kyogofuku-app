@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\Log;
  * 浴衣から来た人の印を付ける。taskboard page-126（名簿管理機能からcsv出力機能-8）。
  *
  *   php artisan meibo:mark-yukata R11成人名簿.csv --dry-run   … 件数と内訳だけ見る（書かない）
- *   php artisan meibo:mark-yukata R11成人名簿.csv             … バックアップを取ってから yukata_trigger を入れる
+ *   php artisan meibo:mark-yukata R11成人名簿.csv             … バックアップを取ってから、ラベル「浴衣きっかけ」を付ける（note にきっかけの値）
  *
- * 書き換えるのは meibo_persons.yukata_trigger だけ（統合ID・出所・DM 状態は触らない）。何度流しても同じ結果。
+ * 書き換えるのはラベル「浴衣きっかけ」だけ（無ければ作る。統合ID・出所・DM 状態は触らない）。何度流しても同じ結果。
  * 画面・ログに氏名・住所は出さない（件数と理由だけ）。
  */
 class MeiboMarkYukata extends Command
@@ -23,7 +23,7 @@ class MeiboMarkYukata extends Command
         {--dry-run : 書かずに件数と内訳だけ表示する}
         {--no-backup : 書く前のバックアップを取らない（試験用。本番では付けない）}';
 
-    protected $description = 'R11成人名簿の「ゆかたきっかけ」に記入のある人を名簿と突き合わせ、浴衣の印（きっかけの値）を付ける';
+    protected $description = 'R11成人名簿の「ゆかたきっかけ」に記入のある人を名簿と突き合わせ、ラベル「浴衣きっかけ」を付ける（note にきっかけの値）';
 
     public function handle(MeiboYukataMarker $marker, MeiboBackup $backup): int
     {
@@ -32,7 +32,7 @@ class MeiboMarkYukata extends Command
             @ini_set('memory_limit', '512M');
         }
         $dry = (bool) $this->option('dry-run');
-        $this->line($dry ? '【試しに数えるだけ（--dry-run）。DB には書きません】' : '【浴衣の印を付ける】');
+        $this->line($dry ? '【試しに数えるだけ（--dry-run）。DB には書きません】' : '【ラベル「浴衣きっかけ」を付ける】');
 
         try {
             if (! $dry) {
@@ -46,7 +46,7 @@ class MeiboMarkYukata extends Command
             }
             $s = $marker->run($this->argument('file'), ! $dry);
         } catch (\Throwable $e) {
-            $this->error('印を付けられませんでした：' . $e->getMessage());
+            $this->error('ラベルを付けられませんでした：' . $e->getMessage());
             Log::error('meibo:mark-yukata 失敗', ['error' => $e->getMessage(), 'dry_run' => $dry]);
 
             return self::FAILURE;
@@ -68,11 +68,11 @@ class MeiboMarkYukata extends Command
         }
         $rows[] = ['2 人以上に当たって決められない行', $n($s['ambiguous'])];
         $rows[] = ['同じ人に 2 行以上当たった行', $n($s['same_person_rows']) . ($s['conflict'] ? "（うち値が違う {$n($s['conflict'])}）" : '')];
-        $rows[] = ['印を付ける人', $n($s['persons'])];
+        $rows[] = ['ラベルを付ける人', $n($s['persons'])];
         $rows[] = ['　新しく付ける', $n($s['new'])];
-        $rows[] = ['　値を変える', $n($s['changed'])];
+        $rows[] = ['　きっかけの値を変える', $n($s['changed'])];
         $rows[] = ['　もう同じ値が付いている', $n($s['unchanged'])];
-        $rows[] = [($dry ? '付けた後の' : '今の') . '浴衣の人（名簿全体）', $n($s['total_after'])];
+        $rows[] = [($dry ? '付けた後の' : '今の') . '「浴衣きっかけ」の人（名簿全体）', $n($s['total_after'])];
         $this->table(['内訳', '件数'], $rows);
         if ($s['unknown_values']) {
             $this->warn('決まった値（' . implode('／', \App\Models\Meibo\MeiboPerson::YUKATA_TRIGGERS) . '）以外の値があります。そのまま入れます：'
