@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>案：顧客詳細クレジット</title><link rel="stylesheet" href="mock.css">
+<style>
+  .tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--border); margin: 14px 0 14px; font-size: 14px; }
+  .tabs span { padding: 8px 2px; color: var(--muted); }
+  .tabs .on { color: var(--primary); border-bottom: 2px solid var(--primary); font-weight: 600; }
+  .sheet-t th, .sheet-t td { border-left: 1px solid var(--border); }
+  .sheet-t th:first-child, .sheet-t td:first-child { border-left: none; }
+  .sheet-t th.c { border-top: 5px solid var(--c); text-align: right; vertical-align: top; background: #fff; min-width: 170px; }
+  .sheet-t td { padding: 5px 10px; }
+  .sheet-t th.c.thick, .sheet-t td.thick { border-left: 2px solid #cfc8b8; }
+  .paid { color: var(--muted); }
+  .paid::after { content: " ✓"; color: var(--ok); font-size: 11px; }
+  .lateCell { background: var(--danger-bg); color: var(--danger); font-weight: 600; }
+  .dueCell { background: var(--warn-bg); font-weight: 600; }
+  .promCell { background: var(--promise-bg); color: var(--promise); font-weight: 600; }
+  .thisrow td:first-child { font-weight: 700; }
+  .bonus { font-size: 10px; background: #efe6ff; color: #6b3fa0; border-radius: 3px; padding: 0 3px; margin-right: 3px; font-weight: 700; }
+  .stat { display: flex; gap: 20px; font-size: 13px; }
+</style></head>
+<body><div class="page">
+  <div class="crumb">顧客 ＞ 顧客一覧 ＞ 見本 花子</div>
+  <h1>顧客詳細 - 見本 花子</h1>
+  <div class="tabs"><span>概要</span><span>詳細情報</span><span>写真・アンケート</span><span>連絡・メモ</span><span>ポイント・ギフト</span><span class="on">クレジット</span></div>
+
+  <div class="row between" style="margin-bottom:10px">
+    <div class="stat">
+      <span>支払中 <b>3件</b></span>
+      <span>残額 <b>¥610,000</b></span>
+      <span>今月 <b>¥60,000</b></span>
+      <span class="late-text">遅れ ¥15,000</span>
+    </div>
+    <div class="row">
+      <span class="btn">🧮 支払シミュレーション</span>
+      <span class="btn primary">＋ 契約を追加</span>
+      <span class="btn icon" title="全画面で見る">⛶</span>
+    </div>
+  </div>
+
+  <div class="card" style="overflow:hidden">
+    <table class="sheet-t">
+      <thead><tr>
+        <th style="width:110px">年月</th>
+        <th class="c" style="--c:#c0392b"><div class="co co-jisha" style="justify-content:flex-end;color:var(--text);font-size:13px"><b>自社</b></div><div>振袖・2026/08/10</div><div class="subtle">元金 ¥300,000・担当 見本 太郎</div><span class="badge gray">支払中</span></th>
+        <th class="c thick" style="--c:#c0392b"><div class="co co-jisha" style="justify-content:flex-end;color:var(--text);font-size:13px"><b>自社</b></div><div>帯・2026/09/11</div><div class="subtle">元金 ¥60,000・担当 見本 太郎</div><span class="badge gray">支払中</span></th>
+        <th class="c thick" style="--c:#27ae60"><div class="co co-jaccs" style="justify-content:flex-end;color:var(--text);font-size:13px"><b>JACCS</b></div><div>訪問着・2026/06/02</div><div class="subtle">元金 ¥480,000・担当 見本 次郎</div><span class="badge gray">支払中</span></th>
+        <th class="num thick" style="border-left:2px solid #cfc8b8">月合計</th>
+      </tr></thead>
+      <tbody>
+        <tr><td colspan="5" class="small muted" style="background:var(--surface2)">› 2026年6月〜8月（すべて支払済）を表示</td></tr>
+        <tr><td>2026-09</td><td class="num paid">¥30,000</td><td class="num thick"></td><td class="num thick paid">¥20,000</td><td class="num thick">¥50,000</td></tr>
+        <tr><td>2026-10</td><td class="num promCell" style="background:#fde8e6;color:#b3261e">残 ¥15,000 <span class="memo">✎</span></td><td class="num thick paid">¥10,000</td><td class="num thick paid">¥20,000</td><td class="num thick">¥60,000</td></tr>
+        <tr class="thisrow"><td>2026-11 今月</td><td class="num dueCell">¥30,000</td><td class="num thick paid">¥10,000</td><td class="num thick">¥20,000</td><td class="num thick b">¥60,000</td></tr>
+        <tr><td>2026-12</td><td class="num"><span class="bonus">賞</span>¥80,000</td><td class="num thick">¥10,000</td><td class="num thick">¥20,000</td><td class="num thick">¥110,000</td></tr>
+        <tr><td>2027-01</td><td class="num">¥30,000</td><td class="num thick">¥10,000</td><td class="num thick">¥20,000</td><td class="num thick">¥60,000</td></tr>
+        <tr><td>2027-02</td><td class="num">¥30,000</td><td class="num thick">¥10,000</td><td class="num thick">¥20,000</td><td class="num thick">¥60,000</td></tr>
+        <tr><td colspan="5" class="small muted" style="background:var(--surface2)">› 2027年3月〜2028年5月（15か月）を表示</td></tr>
+      </tbody>
+      <tfoot><tr>
+        <td class="b" style="background:var(--surface2)">残額</td>
+        <td class="num b" style="background:var(--surface2)">¥235,000</td>
+        <td class="num b thick" style="background:var(--surface2)">¥30,000</td>
+        <td class="num b thick" style="background:var(--surface2)">¥345,000</td>
+        <td class="num b thick" style="background:var(--surface2)">¥610,000</td>
+      </tr></tfoot>
+    </table>
+  </div>
+  <p class="small muted">✓ 支払済　<span class="badge late">赤</span> 遅れ　<span class="badge due">黄</span> 今月の未確認　<span class="badge promise">青</span> 約束の日の前　<span class="bonus">賞</span> ボーナス月　<span class="memo">✎</span> メモあり　列の上の色＝支払方法（仮の色）</p>
+
+  <div class="note-box" style="margin-top:10px">
+    <b>変わるところ</b>：① 列の上に支払方法の色（credit-9。色は1か所の設定）　② 契約の間に縦線（credit-11）　③ 右上「⛶」で全画面（credit-15）
+    ④「＋ 契約を追加」は画面を移らず横から登録画面が開く（credit-25）　⑤「支払シミュレーション」をここから開く（credit-26）
+    ⑥ ボーナス月に「賞」（credit-24）・一部入金の残り・約束・メモの印（credit-19/21）
+    ⑦ 済んだ月・ずっと先の月はたたむ（必要なときに開く）。上に「残額・今月・遅れ」だけを出す
+  </div>
+</div></body></html>

@@ -1112,7 +1112,7 @@
 
                     <!-- クレジットタブ（旧：Dropbox の支払一覧表） -->
                     <template #credit>
-                        <CustomerCreditPanel :customer-id="customer.id" />
+                        <CustomerCreditPanel :customer-id="customer.id" :customer-name="customer.name" />
                     </template>
 
                     <!-- ポイント・ギフトタブ -->

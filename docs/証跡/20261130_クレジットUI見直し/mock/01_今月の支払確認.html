@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>案：今月の支払確認</title><link rel="stylesheet" href="mock.css">
+<style>
+  .person td { background: #fff; }
+  .person.lateRow td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+  .person.promiseRow td:first-child { box-shadow: inset 4px 0 0 var(--promise); }
+  .person.dueRow td:first-child { box-shadow: inset 4px 0 0 #e9c46a; }
+  .child td { background: #fcfbf7; border-top: 1px dashed var(--border); font-size: 13px; padding-top: 6px; padding-bottom: 6px; }
+  .grp td { background: var(--surface2); font-size: 12px; color: var(--muted); padding: 5px 10px; }
+  .done td { color: var(--muted); }
+  .filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1.6fr auto; gap: 8px; align-items: end; padding: 12px; }
+  .summary { display: flex; gap: 18px; font-size: 13px; }
+  .bulk { position: sticky; bottom: 0; margin-top: 10px; padding: 10px 14px; background: #1f3f6b; color: #fff; border-radius: 10px; display: flex; gap: 12px; align-items: center; }
+  .bulk .input { color: var(--text); padding: 3px 8px; min-height: 26px; }
+  .phone { font-size: 12px; color: var(--muted); }
+</style></head>
+<body><div class="page">
+  <div class="crumb">クレジット ＞ 今月の支払確認</div>
+  <div class="row between">
+    <div>
+      <h1>今月の支払確認</h1>
+      <p class="desc">自社・現金の分だけ。<b>遅れの人が上</b>、支払済の人は下にまとめます。</p>
+    </div>
+    <div class="row"><span class="btn">🖨 印刷</span><span class="btn">⬇ CSV</span></div>
+  </div>
+
+  <div class="row between" style="margin-bottom:10px">
+    <div class="row"><span class="btn icon">‹</span><h2 style="width:120px;text-align:center">2026年11月</h2><span class="btn icon">›</span><span class="btn link">今月</span></div>
+    <div class="summary">
+      <span>今月 <b>6人</b>（8件）</span>
+      <span>未確認 <b>5件</b></span>
+      <span class="late-text">遅れ 3人 ¥105,000</span>
+      <span class="muted">今月の予定 ¥165,000</span>
+    </div>
+  </div>
+
+  <div class="card filters">
+    <div class="field"><label>お客様名・かな・電話</label><div class="input ph">例：見本</div></div>
+    <div class="field"><label>状態</label><div class="input">すべて ▾</div></div>
+    <div class="field"><label>支払方法</label><div class="input">自社・現金 ▾</div></div>
+    <div class="field"><label>店舗</label><div class="input">すべて ▾</div></div>
+    <div class="field"><label>担当</label><div class="input ph">例：見本</div></div>
+    <div class="field"><label>商品／金額（下限〜上限）</label><div class="row"><div class="input ph" style="width:70px">商品</div><div class="input ph" style="width:64px">下限</div>〜<div class="input ph" style="width:64px">上限</div></div></div>
+    <span class="btn primary">検索</span>
+  </div>
+
+  <div class="card" style="margin-top:12px;overflow:hidden">
+    <table>
+      <thead><tr>
+        <th style="width:34px"></th><th>お客様・電話</th><th>支払方法</th><th class="num">今月分</th><th>遅れ</th><th>状態</th><th>約束・メモ</th><th></th>
+      </tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="8">遅れ・未確認（遅れの月が多い順 → 遅れの金額が多い順）</td></tr>
+
+        <tr class="person lateRow">
+          <td><input type="checkbox"></td>
+          <td><span class="chev">›</span><b>見本 一郎</b><div class="phone" style="margin-left:14px">📞 090-0000-0001</div></td>
+          <td><span class="co co-genkin">現金</span></td>
+          <td class="num">¥20,000</td>
+          <td><span class="badge late">3か月 ¥60,000</span></td>
+          <td class="small">1件中 0件済</td>
+          <td></td>
+          <td class="num"><span class="btn sm">入金を記録</span></td>
+        </tr>
+
+        <tr class="person lateRow">
+          <td><input type="checkbox"></td>
+          <td><span class="chev">⌄</span><b>見本 花子</b> <span class="small muted">（保護者：見本 太郎）</span><div class="phone" style="margin-left:14px">📞 090-0000-0002</div></td>
+          <td><span class="co co-jisha">自社</span></td>
+          <td class="num">¥40,000</td>
+          <td><span class="badge late">1か月 ¥15,000</span></td>
+          <td class="small">3件中 1件済</td>
+          <td><span class="memo">✎</span></td>
+          <td class="num"><span class="btn sm">入金を記録</span></td>
+        </tr>
+        <tr class="child">
+          <td></td><td style="padding-left:32px" class="muted">10月分・振袖</td><td></td>
+          <td class="num">¥30,000</td>
+          <td><span class="badge part">一部入金 ¥15,000／残 ¥15,000</span></td>
+          <td><span class="badge late">遅れ</span></td>
+          <td class="small"><span class="badge promise" style="background:#fde8e6;color:#b3261e">約束 11/25 過ぎ</span> <span class="memo">✎</span> 残りは11/25に窓口で</td>
+          <td class="num"><input type="checkbox"></td>
+        </tr>
+        <tr class="child">
+          <td></td><td style="padding-left:32px" class="muted">11月分・振袖</td><td></td>
+          <td class="num">¥30,000</td><td></td>
+          <td><span class="badge due">未確認</span></td><td></td>
+          <td class="num"><input type="checkbox"></td>
+        </tr>
+        <tr class="child done">
+          <td></td><td style="padding-left:32px">11月分・帯</td><td></td>
+          <td class="num">¥10,000</td><td></td>
+          <td><span class="badge ok">支払済</span> <span class="small">11/5 窓口</span></td><td></td>
+          <td class="num"></td>
+        </tr>
+
+        <tr class="person promiseRow">
+          <td><input type="checkbox"></td>
+          <td><span class="chev">›</span><b>試験 さくら</b><div class="phone" style="margin-left:14px">📞 080-0000-0003</div></td>
+          <td><span class="co co-jisha">自社</span></td>
+          <td class="num">¥10,000</td>
+          <td><span class="badge gray">1か月 ¥10,000</span></td>
+          <td class="small">2件中 0件済</td>
+          <td class="small"><span class="badge promise">約束 12/5</span> <span class="memo">✎</span></td>
+          <td class="num"><span class="btn sm">入金を記録</span></td>
+        </tr>
+
+        <tr class="person dueRow">
+          <td><input type="checkbox" checked></td>
+          <td><span class="chev">›</span><b>見本 健</b><div class="phone" style="margin-left:14px">📞 090-0000-0004</div></td>
+          <td><span class="co co-jisha">自社</span></td>
+          <td class="num">¥25,000</td><td></td>
+          <td class="small">1件中 0件済</td><td></td>
+          <td class="num"><span class="btn sm">入金を記録</span></td>
+        </tr>
+        <tr class="person dueRow">
+          <td><input type="checkbox" checked></td>
+          <td><span class="chev">›</span><b>見本 結衣</b><div class="phone" style="margin-left:14px">📞 090-0000-0005</div></td>
+          <td><span class="co co-genkin">現金</span></td>
+          <td class="num">¥20,000</td><td></td>
+          <td class="small">1件中 0件済</td><td></td>
+          <td class="num"><span class="btn sm">入金を記録</span></td>
+        </tr>
+
+        <tr class="grp"><td colspan="8">› 支払済（1人・¥30,000）　押すと開く</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="bulk">
+    <b>選んだ 2人（2件・¥45,000）を</b>
+    <span>入金日</span><span class="input">2026/11/30</span>
+    <span>受け取り方</span><span class="input">振込 ▾</span>
+    <span class="btn" style="background:#fff">全額入金にする</span>
+    <span class="grow"></span>
+    <span class="small" style="opacity:.8">一部だけのときは行の「入金を記録」から</span>
+  </div>
+
+  <div class="note-box" style="margin-top:14px">
+    <b>変わるところ</b>：① 1行＝1人。「›」で契約・月ごとの行が開く（credit-17）　② 遅れの人を上に、何か月・いくらを赤で（credit-20）。
+    「前の月までの未払い」の別の表はやめ、その人の行に入れる　③ 絞り込み（credit-18）　④ 電話番号・印刷・CSV（credit-22）
+    ⑤ 約束の日がまだ先なら赤ではなく青、過ぎたらまた赤（credit-19）　⑥ チェックでまとめて入金済にするときは入金日と受け取り方を一緒に残す（credit-21）
+  </div>
+</div></body></html>

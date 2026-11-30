@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>案：ダッシュボード</title><link rel="stylesheet" href="mock.css">
+<style>
+  .w { padding: 16px 18px; }
+  .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .ghost { height: 130px; background: repeating-linear-gradient(45deg, #faf8f2, #faf8f2 8px, #f4f1e8 8px, #f4f1e8 16px); }
+</style></head>
+<body><div class="page" style="max-width:1100px">
+  <div class="crumb">ホーム ＞ オーバービュー</div>
+  <h1>オーバービュー</h1>
+  <p class="desc">（今あるウィジェットはそのまま。クレジットのカードを1枚足す）</p>
+  <div class="grid">
+    <div class="card w" style="border-left:4px solid var(--danger)">
+      <div class="row between"><h2>クレジット（11月）</h2><span class="btn link sm">支払確認へ →</span></div>
+      <div class="row" style="gap:28px;margin-top:10px">
+        <div><div class="small muted">今月 未確認</div><div class="big">5<span class="small"> 件</span></div></div>
+        <div><div class="small muted">遅れ</div><div class="big late-text">3<span class="small"> 人</span></div><div class="small late-text">¥105,000</div></div>
+        <div><div class="small muted">約束の日が今日まで</div><div class="big" style="color:var(--promise)">1<span class="small"> 件</span></div></div>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">数字を押すと、その条件で「今月の支払確認」が開く</p>
+    </div>
+    <div class="card ghost"></div>
+    <div class="card ghost"></div>
+    <div class="card ghost"></div>
+    <div class="card ghost"></div>
+    <div class="card ghost"></div>
+  </div>
+  <div class="note-box" style="margin-top:14px"><b>credit-23</b>：遅れ・未確認が 0 のときはカードを灰色にして「今月はすべて確認済み」と出す。カードを出すのは<b>クレジットの入力担当の人だけ</b>にする案（ほかの人には不要な情報のため）。</div>
+</div></body></html>
