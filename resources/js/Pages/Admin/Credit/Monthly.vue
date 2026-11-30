@@ -45,8 +45,12 @@
                         <td class="px-3 py-2 text-right tabular-nums">{{ yen(p.amount) }}</td>
                         <td class="px-3 py-2">
                             <UiBadge v-if="p.is_paid" size="sm" variant="success">支払済</UiBadge>
+                            <UiBadge v-else-if="p.status === 'partial'" size="sm" variant="primary">一部入金</UiBadge>
                             <UiBadge v-else size="sm" variant="warning">未払い</UiBadge>
+                            <span v-if="p.status === 'partial'" class="ml-1 text-xs tabular-nums">残り {{ yen(p.remaining) }}</span>
                             <span v-if="p.is_paid && p.checker" class="ml-1 text-xs text-brand-text-muted">{{ p.checker }}</span>
+                            <PayMemoMark :p="p" />
+                            <button type="button" class="ml-2 text-xs text-brand-primary hover:underline" @click="openDialog(p)">入金・メモ</button>
                         </td>
                     </tr>
                     <tr v-if="payments.length === 0">
@@ -73,7 +77,7 @@
             <UiCard padding="none">
                 <table class="w-full text-sm">
                     <tbody>
-                        <tr v-for="p in overdue" :key="p.id" class="border-t first:border-t-0 border-brand-border">
+                        <tr v-for="p in overdue" :key="p.id" class="border-t first:border-t-0 border-brand-border" :class="p.is_late ? 'bg-red-50 text-red-800' : ''">
                             <td v-if="canEdit" class="w-10 px-3 py-2 text-center">
                                 <input v-model="selected" :value="p.id" type="checkbox" class="rounded border-brand-border text-brand-primary" />
                             </td>
@@ -83,28 +87,60 @@
                                 <span v-if="p.customer?.guardian_name" class="ml-1 text-xs text-brand-text-muted">（保護者：{{ p.customer.guardian_name }}）</span>
                             </td>
                             <td class="px-3 py-2">{{ p.company }}</td>
-                            <td class="px-3 py-2 text-right tabular-nums">{{ yen(p.amount) }}</td>
+                            <td class="px-3 py-2 text-right tabular-nums">
+                                {{ yen(p.remaining || p.amount) }}
+                                <span v-if="p.status === 'partial'" class="block text-xs text-brand-text-muted">（{{ yen(p.amount) }} のうち {{ yen(p.paid_amount) }} 入金）</span>
+                            </td>
+                            <td class="px-3 py-2">
+                                <UiBadge v-if="p.is_late" size="sm" variant="danger">遅れ</UiBadge>
+                                <UiBadge v-else size="sm" variant="warning">{{ shortDate(p.promised_on) }} 支払予定</UiBadge>
+                                <PayMemoMark :p="p" />
+                                <button type="button" class="ml-2 text-xs text-brand-primary hover:underline" @click="openDialog(p)">入金・メモ</button>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
             </UiCard>
         </template>
+        <CreditPaymentDialog
+            v-model:open="dialogOpen"
+            :payment-id="dialogPayment?.id"
+            :label="dialogPayment?.customer?.name"
+            :can-edit="canEdit"
+            :methods="receiptMethods"
+            @changed="reload"
+        />
     </AdminLayout>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, h } from 'vue';
+import CreditPaymentDialog from '@/Components/Admin/CreditPaymentDialog.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { UiPageHeader, UiButton, UiCard, UiBadge } from '@/Components/UI';
-import { ChevronLeft, ChevronRight, Check, AlertTriangle } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, Check, AlertTriangle, StickyNote } from 'lucide-vue-next';
 
 const props = defineProps({
     month: String,
     payments: Array,
     overdue: Array,
+    today: String,
+    receiptMethods: Object,
     canEdit: Boolean,
 });
+
+// 入金・メモのダイアログ（credit-19・21）
+const dialogOpen = ref(false);
+const dialogPayment = ref(null);
+const openDialog = (p) => { dialogPayment.value = p; dialogOpen.value = true; };
+const reload = () => router.reload({ preserveScroll: true });
+const shortDate = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '');
+// 繰越メモのある回の印（中身はマウスを乗せると見える）
+const PayMemoMark = (fp) => (fp.p.has_memo
+    ? h('span', { class: 'ml-1 inline-flex align-middle text-amber-600', title: [fp.p.promised_on ? `支払予定日 ${fp.p.promised_on}` : '', fp.p.memo || ''].filter(Boolean).join('\n') }, [h(StickyNote, { size: 13 })])
+    : null);
+PayMemoMark.props = ['p'];
 
 const selected = ref([]);
 const saving = ref(false);

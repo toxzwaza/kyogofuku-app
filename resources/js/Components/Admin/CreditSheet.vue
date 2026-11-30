@@ -132,7 +132,9 @@ const cellClass = (r, m) => {
     const c = r.cells[m];
     if (!c) return '';
     if (looksPaid(r, m)) return 'bg-green-50 text-brand-text-muted';
-    if (m < props.thisMonth) return 'bg-red-100 text-red-800 font-semibold';
+    // 支払予定日（繰越メモ）の前なら遅れにしない。is_late はサーバーで計算（credit-19）
+    if (c.is_late === false && c.promised_on) return 'bg-amber-100 font-semibold';
+    if (m < props.thisMonth || c.is_late) return 'bg-red-100 text-red-800 font-semibold';
     if (m === props.thisMonth && r.needs_check) return 'bg-amber-100 font-semibold';
     return '';
 };
