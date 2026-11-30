@@ -116,10 +116,17 @@
                     <UiFormField label="初回だけ別の金額（円）" hint="同じなら空のまま" :error="form.errors.first_amount">
                         <UiInput v-model.number="form.first_amount" type="number" min="0" />
                     </UiFormField>
+                    <UiFormField label="ボーナス月（複数可）" hint="ボーナス払いがなければ選ばない" :error="form.errors.bonus_months || form.errors['bonus_months.0']" class="col-span-2">
+                        <CreditBonusMonths v-model="form.bonus_months" />
+                    </UiFormField>
+                    <UiFormField v-if="form.bonus_months.length" label="ボーナス時の加算額（円）" hint="ボーナス月の回は「月額＋加算額」になります" :error="form.errors.bonus_amount">
+                        <UiInput v-model.number="form.bonus_amount" type="number" min="0" />
+                    </UiFormField>
                 </div>
                 <div class="mt-4 text-sm bg-brand-surface-2 rounded-soft p-3 space-y-1">
                     <div>支払総額：<span class="tabular-nums font-semibold">{{ yen(plannedTotal) }}</span></div>
                     <div v-if="plannedEnd">最終回：<span class="tabular-nums">{{ plannedEnd }}</span></div>
+                    <div v-if="plannedBonusTimes">うちボーナス月の加算：{{ plannedBonusTimes }}回 × {{ yen(form.bonus_amount) }}</div>
                     <div v-if="principalPlusFee && plannedTotal !== principalPlusFee" class="text-amber-700">
                         元金＋手数料（{{ yen(principalPlusFee) }}）と {{ yen(plannedTotal - principalPlusFee) }} 違います。
                     </div>
@@ -140,6 +147,9 @@
                         </div>
                     </div>
                 </template>
+                <p v-if="contract.bonus_months?.length && contract.bonus_amount" class="px-3 py-2 text-xs text-brand-text-muted border-b border-brand-border">
+                    ボーナス月：{{ contract.bonus_months.map((m) => `${m}月`).join('・') }}（加算 {{ yen(contract.bonus_amount) }}）
+                </p>
                 <div class="max-h-[60vh] overflow-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-brand-surface-2 text-xs text-brand-text-muted sticky top-0">
@@ -152,7 +162,10 @@
                         </thead>
                         <tbody>
                             <tr v-for="p in form.payments" :key="p.id" class="border-t border-brand-border" :class="isCurrent(p.due_month) ? 'bg-amber-50' : ''">
-                                <td class="px-3 py-1.5 tabular-nums">{{ p.due_month }}</td>
+                                <td class="px-3 py-1.5 tabular-nums">
+                                    {{ p.due_month }}
+                                    <span v-if="isBonusMonth(p.due_month)" class="ml-1 text-[10px] text-brand-text-muted">ボーナス</span>
+                                </td>
                                 <td class="px-3 py-1.5 text-right">
                                     <input v-if="!readonly" v-model.number="p.amount" type="number" min="0" class="w-28 text-right rounded-md border-brand-border text-sm py-1" />
                                     <span v-else class="tabular-nums">{{ yen(p.amount) }}</span>
@@ -177,7 +190,13 @@
                             <UiInput v-model.number="regen.count" type="number" min="1" placeholder="回数" />
                             <UiInput v-model.number="regen.monthly_amount" type="number" min="0" placeholder="月額" />
                             <UiInput v-model.number="regen.first_amount" type="number" min="0" placeholder="初回だけ別額" />
+                            <div class="col-span-2">
+                                <div class="text-xs text-brand-text-muted mb-1">ボーナス月（複数可）</div>
+                                <CreditBonusMonths v-model="regen.bonus_months" />
+                            </div>
+                            <UiInput v-if="regen.bonus_months.length" v-model.number="regen.bonus_amount" type="number" min="0" placeholder="ボーナス時の加算額" />
                         </div>
+                        <p v-if="regen.errors.bonus_amount || regen.errors.bonus_months" class="text-xs text-brand-danger mt-1">{{ regen.errors.bonus_amount || regen.errors.bonus_months }}</p>
                         <p class="text-xs text-brand-danger mt-2">今の予定（支払済のチェックも）は消えて作り直されます。</p>
                         <UiButton class="mt-2" variant="danger" size="sm" :loading="regen.processing" @click="doRegen">作り直す</UiButton>
                     </details>
@@ -193,6 +212,7 @@ import axios from 'axios';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import { UiPageHeader, UiButton, UiCard, UiInput, UiSelect, UiTextarea, UiFormField, UiAlert } from '@/Components/UI';
+import CreditBonusMonths from '@/Components/Admin/CreditBonusMonths.vue';
 
 const props = defineProps({
     contract: { type: Object, default: null },
@@ -229,6 +249,8 @@ const form = useForm({
     count: 10,
     monthly_amount: null,
     first_amount: null,
+    bonus_months: [],
+    bonus_amount: null,
     payments: (props.contract?.payments ?? []).map((p) => ({ ...p })),
 });
 
@@ -271,7 +293,17 @@ const plannedTotal = computed(() => {
     const m = Number(form.monthly_amount) || 0;
     if (n <= 0) return 0;
     const first = form.first_amount === null || form.first_amount === '' ? m : Number(form.first_amount);
-    return first + m * (n - 1);
+    return first + m * (n - 1) + plannedBonusTimes.value * (Number(form.bonus_amount) || 0);
+});
+// 予定の中でボーナス月に当たる回の数（サーバの CreditSchedule と同じ数え方）
+const plannedBonusTimes = computed(() => {
+    if (!form.start_month || !form.bonus_months.length || !(Number(form.bonus_amount) > 0)) return 0;
+    const mo = Number(form.start_month.split('-')[1]);
+    let n = 0;
+    for (let i = 0; i < (Number(form.count) || 0); i++) {
+        if (form.bonus_months.includes(((mo - 1 + i) % 12) + 1)) n++;
+    }
+    return n;
 });
 const plannedEnd = computed(() => {
     if (!form.start_month || !form.count) return '';
@@ -285,6 +317,7 @@ const principalPlusFee = computed(() => (Number(form.principal) || 0) + (Number(
 const scheduleTotal = computed(() => form.payments.reduce((s, p) => s + (Number(p.amount) || 0), 0));
 const unpaidTotal = computed(() => form.payments.filter((p) => !p.is_paid).reduce((s, p) => s + (Number(p.amount) || 0), 0));
 const isCurrent = (ym) => ym === thisMonth();
+const isBonusMonth = (ym) => !!props.contract?.bonus_amount && (props.contract?.bonus_months || []).includes(Number(ym.slice(5, 7)));
 
 const submit = () => {
     if (isEdit.value) {
@@ -302,8 +335,11 @@ const submit = () => {
 const regen = useForm({
     start_month: props.contract?.payments?.[0]?.due_month ?? thisMonth(),
     count: props.contract?.payments?.length || 10,
-    monthly_amount: props.contract?.payments?.[1]?.amount ?? props.contract?.payments?.[0]?.amount ?? null,
+    // ボーナス月の回は加算額が入っているので、ふつうの月の金額を月額の初期値にする
+    monthly_amount: (props.contract?.payments ?? []).slice(1).find((p) => !isBonusMonth(p.due_month))?.amount ?? props.contract?.payments?.[0]?.amount ?? null,
     first_amount: null,
+    bonus_months: [...(props.contract?.bonus_months ?? [])],
+    bonus_amount: props.contract?.bonus_amount ?? null,
 });
 const doRegen = () => {
     if (!confirm('今の支払予定を消して作り直します。よろしいですか？')) return;
