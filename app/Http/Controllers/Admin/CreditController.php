@@ -221,28 +221,84 @@ class CreditController extends Controller
     }
 
     /** 2. 今月の支払確認（自社・現金だけ） */
-    public function monthly(Request $request)
+    /** 今月の支払確認の絞り込み条件（画面・CSV 共通） */
+    private function monthlyFilters(Request $request): array
     {
-        CreditContract::settleAgencyPayments();
+        $int = fn ($k) => ($v = $request->query($k)) !== null && $v !== '' && is_numeric(str_replace(',', '', $v)) ? (int) str_replace(',', '', $v) : null;
+
+        return [
+            'q' => trim((string) $request->query('q', '')),
+            'state' => in_array($request->query('state'), ['unpaid', 'late', 'paid'], true) ? $request->query('state') : '',
+            'company' => (string) $request->query('company', ''),
+            'shop' => (string) $request->query('shop', ''),
+            'staff' => trim((string) $request->query('staff', '')),
+            'item' => trim((string) $request->query('item', '')),
+            'min' => $int('min'),
+            'max' => $int('max'),
+        ];
+    }
+
+    private function monthlyMonth(Request $request): Carbon
+    {
         $monthParam = $request->query('month');
         try {
-            $month = $monthParam ? Carbon::createFromFormat('Y-m', $monthParam)->startOfMonth() : now()->startOfMonth();
+            return $monthParam ? Carbon::createFromFormat('Y-m', $monthParam)->startOfMonth() : now()->startOfMonth();
         } catch (\Throwable $e) {
-            $month = now()->startOfMonth();
+            return now()->startOfMonth();
         }
+    }
 
-        $base = CreditPayment::query()
-            ->with(['contract.customer:id,name,kana,guardian_name', 'contract.company:id,name', 'contract.staff:id,name', 'checker:id,name', 'receipts.creator:id,name'])
-            ->whereHas('contract', function ($q) {
+    /** 自社・現金の支払予定（解約を除く）に、契約への絞り込みをかけたクエリ */
+    private function monthlyBase(array $f)
+    {
+        return CreditPayment::query()
+            ->with(['contract.customer:id,name,kana,guardian_name,phone_number,shop_id', 'contract.customer.shop:id,name', 'contract.company:id,name', 'contract.staff:id,name', 'checker:id,name', 'receipts.creator:id,name'])
+            ->whereHas('contract', function ($q) use ($f) {
                 $q->where('status', '!=', CreditContract::STATUS_CANCELLED)
                     ->whereHas('company', fn ($c) => $c->where('needs_check', true));
+                if ($f['company'] !== '') {
+                    $q->where('credit_company_id', $f['company']);
+                }
+                if ($f['item'] !== '') {
+                    $q->where('item_name', 'like', '%'.$f['item'].'%');
+                }
+                if ($f['staff'] !== '') {
+                    $s = $f['staff'];
+                    $q->where(fn ($w) => $w->where('staff_name', 'like', '%'.$s.'%')
+                        ->orWhereHas('staff', fn ($u) => $u->where('name', 'like', '%'.$s.'%')));
+                }
+                if ($f['q'] !== '' || $f['shop'] !== '') {
+                    $q->whereHas('customer', function ($cq) use ($f) {
+                        if ($f['q'] !== '') {
+                            $k = preg_replace('/\s+/u', '', $f['q']);
+                            $tel = preg_replace('/\D/', '', $f['q']);
+                            $cq->where(function ($w) use ($k, $tel) {
+                                $w->whereRaw("REPLACE(REPLACE(name, ' ', ''), '　', '') LIKE ?", ['%'.$k.'%'])
+                                    ->orWhereRaw("REPLACE(REPLACE(COALESCE(kana, ''), ' ', ''), '　', '') LIKE ?", ['%'.$k.'%'])
+                                    ->orWhereRaw("REPLACE(REPLACE(COALESCE(guardian_name, ''), ' ', ''), '　', '') LIKE ?", ['%'.$k.'%']);
+                                if (strlen($tel) >= 3) {
+                                    $w->orWhereRaw("REPLACE(COALESCE(phone_number, ''), '-', '') LIKE ?", ['%'.$tel.'%']);
+                                }
+                            });
+                        }
+                        if ($f['shop'] === 'none') {
+                            $cq->whereNull('shop_id');
+                        } elseif ($f['shop'] !== '') {
+                            $cq->where('shop_id', $f['shop']);
+                        }
+                    });
+                }
             });
+    }
 
-        $row = fn (CreditPayment $p) => [
+    private function monthlyRow(CreditPayment $p, Carbon $month): array
+    {
+        return [
             'id' => $p->id,
             'due_month' => $p->due_month->format('Y-m'),
             'amount' => $p->amount,
             'is_paid' => $p->is_paid,
+            'is_overdue' => $p->due_month->lt($month),
             'paid_checked_at' => $p->paid_checked_at?->format('Y-m-d H:i'),
             'checker' => $p->checker?->name,
             'contract_id' => $p->contract->id,
@@ -252,28 +308,155 @@ class CreditController extends Controller
             'staff' => $p->contract->staff_label,
             'receipts' => $p->receipts->map->toRow()->values(),
         ] + $p->payState();
+    }
 
-        $thisMonth = (clone $base)->whereDate('due_month', $month->toDateString())
-            ->get()
-            ->sortBy(fn ($p) => $p->contract->customer->kana ?? $p->contract->customer->name ?? '')
-            ->values()
-            ->map($row);
+    /**
+     * 今月の支払確認：1行＝お客様1人（credit-17／18／20／22）。
+     * その月の予定と、前の月までの未払いをお客様ごとにまとめ、
+     * 遅れのある人を上（遅れの月が多い順 → 遅れの金額が多い順）、すべて支払済の人を下にする。
+     */
+    private function monthlyPeople(Carbon $month, array $f): array
+    {
+        $thisMonth = $this->monthlyBase($f)->whereDate('due_month', $month->toDateString())->get();
+        $overdue = $this->monthlyBase($f)->whereDate('due_month', '<', $month->toDateString())
+            ->where('is_paid', false)->orderBy('due_month')->get();
 
-        // 前の月までで未払いのまま残っているもの（is_late＝遅れ。支払予定日の前なら false＝繰越中）
-        $overdue = (clone $base)->whereDate('due_month', '<', $month->toDateString())
-            ->where('is_paid', false)
-            ->orderBy('due_month')
-            ->get()
-            ->map($row);
+        $people = $thisMonth->concat($overdue)
+            ->groupBy(fn ($p) => $p->contract->customer_id)
+            ->map(function ($ps) use ($month) {
+                $cu = $ps->first()->contract->customer;
+                $rows = $ps->sortBy([fn ($a, $b) => $a->due_month <=> $b->due_month, fn ($a, $b) => $a->id <=> $b->id])
+                    ->map(fn ($p) => $this->monthlyRow($p, $month))->values();
+                $now = $rows->where('is_overdue', false);
+                $late = $rows->where('is_late', true);
+                $remaining = (int) $rows->sum('remaining');
+                $state = $late->isNotEmpty() ? 'late' : ($remaining > 0 ? 'unpaid' : 'paid');
+
+                return [
+                    'customer' => $cu ? [
+                        'id' => $cu->id,
+                        'name' => $cu->name,
+                        'kana' => $cu->kana,
+                        'guardian_name' => $cu->guardian_name,
+                        'phone_number' => $cu->phone_number,
+                        'shop' => $cu->shop?->name,
+                    ] : null,
+                    'rows' => $rows,
+                    'month_total' => (int) $now->sum('amount'),
+                    'month_count' => $now->count(),
+                    'month_paid_count' => $now->where('is_paid', true)->count(),
+                    // 請求額：今月の分＋前の月までの未払いの残り（金額の絞り込みに使う）
+                    'bill_total' => (int) $now->sum('amount') + (int) $rows->where('is_overdue', true)->sum('remaining'),
+                    'remaining' => $remaining,
+                    'late_months' => $late->pluck('due_month')->unique()->count(),
+                    'late_amount' => (int) $late->sum('remaining'),
+                    'has_memo' => $rows->contains('has_memo', true),
+                    'companies' => $rows->pluck('company')->map(fn ($c) => $c ?? '（未定）')->unique()->values(),
+                    'staffs' => $rows->pluck('staff')->filter()->unique()->values(),
+                    'state' => $state,
+                ];
+            })
+            ->filter(function ($g) use ($f) {
+                if ($f['state'] !== '' && $g['state'] !== $f['state'] && ! ($f['state'] === 'unpaid' && $g['state'] === 'late')) {
+                    return false;
+                }
+                if ($f['min'] !== null && $g['bill_total'] < $f['min']) {
+                    return false;
+                }
+
+                return $f['max'] === null || $g['bill_total'] <= $f['max'];
+            })
+            ->sort(function ($a, $b) {
+                return [($a['state'] === 'paid'), -$a['late_months'], -$a['late_amount'], $a['customer']['kana'] ?: $a['customer']['name'] ?? '']
+                    <=> [($b['state'] === 'paid'), -$b['late_months'], -$b['late_amount'], $b['customer']['kana'] ?: $b['customer']['name'] ?? ''];
+            })
+            ->values();
+
+        return ['people' => $people, 'thisMonth' => $thisMonth, 'overdue' => $overdue];
+    }
+
+    public function monthly(Request $request)
+    {
+        CreditContract::settleAgencyPayments();
+        $month = $this->monthlyMonth($request);
+        $filters = $this->monthlyFilters($request);
+        $data = $this->monthlyPeople($month, $filters);
+        $row = fn (CreditPayment $p) => $this->monthlyRow($p, $month);
 
         return Inertia::render('Admin/Credit/Monthly', [
             'month' => $month->format('Y-m'),
-            'payments' => $thisMonth,
-            'overdue' => $overdue,
+            'people' => $data['people'],
+            // 1回分ずつの並び（前からある形。試験と互換のため残す）
+            'payments' => $data['thisMonth']
+                ->sortBy(fn ($p) => $p->contract->customer->kana ?? $p->contract->customer->name ?? '')
+                ->values()->map($row),
+            'overdue' => $data['overdue']->map($row)->values(),
+            'filters' => $filters,
+            'companies' => CreditCompany::query()->where('is_active', true)->where('needs_check', true)->ordered()->get(['id', 'name']),
+            'shops' => Shop::query()->orderBy('id')->get(['id', 'name']),
             'today' => now()->toDateString(),
             'receiptMethods' => CreditPaymentReceipt::METHOD_LABELS,
             'canEdit' => $request->user()->canEditCredit(),
         ]);
+    }
+
+    /** 今月の支払確認の CSV（画面と同じ条件。1行＝1回分） */
+    public function monthlyCsv(Request $request)
+    {
+        CreditContract::settleAgencyPayments();
+        $month = $this->monthlyMonth($request);
+        $people = $this->monthlyPeople($month, $this->monthlyFilters($request))['people'];
+        $stateLabels = ['late' => '遅れあり', 'unpaid' => '未払いあり', 'paid' => '支払済'];
+
+        return response()->streamDownload(function () use ($people, $stateLabels) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['お客様', 'かな', '保護者', '電話番号', '店舗', 'お客様の状態', '支払月', '支払方法', '商品', '担当', '金額', '入金済', '残り', 'この回の状態', '遅れ', '支払予定日', 'メモ']);
+            foreach ($people as $g) {
+                foreach ($g['rows'] as $r) {
+                    fputcsv($out, [
+                        $g['customer']['name'] ?? '', $g['customer']['kana'] ?? '', $g['customer']['guardian_name'] ?? '',
+                        $g['customer']['phone_number'] ?? '', $g['customer']['shop'] ?? '', $stateLabels[$g['state']],
+                        $r['due_month'], $r['company'], $r['item_name'], $r['staff'],
+                        $r['amount'], $r['paid_amount'], $r['remaining'], $r['status_label'],
+                        $r['is_late'] ? '遅れ' : '', $r['promised_on'], $r['memo'],
+                    ]);
+                }
+            }
+            fclose($out);
+        }, '支払確認_'.$month->format('Y-m').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * まとめて入金済にする（お客様の行のチェック）。
+     * 未払いの回ごとに、残りの額を入金日・受け取り方つきで入金として残し、支払済にする。
+     */
+    public function receiveBulk(Request $request)
+    {
+        $this->ensureCanEdit($request);
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:credit_payments,id',
+            'received_on' => 'required|date',
+            'method' => 'required|in:'.implode(',', array_keys(CreditPaymentReceipt::METHOD_LABELS)),
+        ]);
+
+        $count = 0;
+        DB::transaction(function () use ($validated, $request, &$count) {
+            $payments = CreditPayment::query()->whereIn('id', $validated['ids'])->where('is_paid', false)->lockForUpdate()->get();
+            foreach ($payments as $p) {
+                if ($p->remaining > 0) {
+                    $p->recordReceipt($validated['received_on'], $p->remaining, $validated['method'], null, $request->user());
+                } else {
+                    $p->update(['is_paid' => true, 'paid_checked_at' => now(), 'paid_checked_by' => $request->user()->id]);
+                    $p->contract?->refreshStatus();
+                }
+                $count++;
+            }
+        });
+
+        return back()->with('success', $count > 0 ? "{$count} 件を入金済にしました。" : '入金済にする回はありませんでした。');
     }
 
     /** 支払済チェックを付ける／外す（まとめて） */
