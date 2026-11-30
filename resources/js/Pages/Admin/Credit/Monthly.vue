@@ -214,8 +214,9 @@ import CreditCompanyMark from '@/Components/Admin/CreditCompanyMark.vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { UiPageHeader, UiButton, UiCard, UiBadge } from '@/Components/UI';
-import { ChevronLeft, ChevronRight, Check, StickyNote, Search, Printer, Download, Phone } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, Check, Search, Printer, Download, Phone } from 'lucide-vue-next';
 import { creditCompanyShortName } from '@/constants/creditCompanyColors';
+import { memoTitle } from '@/constants/creditPayState';
 
 const props = defineProps({
     month: String,
@@ -340,7 +341,6 @@ const rowStateText = (r) => {
 };
 
 /* ---------- 1人分の行（人の行＋開いたときの1回分ずつの行） ---------- */
-const memoTitle = (r) => [r.promised_on ? `支払予定日 ${r.promised_on}` : '', r.memo || ''].filter(Boolean).join('\n');
 const rowBadge = (r) => {
     if (r.is_paid) return h(UiBadge, { size: 'sm', variant: 'success' }, () => '支払済');
     if (r.is_late) return h(UiBadge, { size: 'sm', variant: 'danger' }, () => '遅れ');
@@ -373,7 +373,7 @@ const PersonRows = (fp) => {
         h('td', { class: td }, [
             h(Link, { href: route('admin.customers.show', g.customer.id) + '?tab=credit', class: 'font-medium hover:underline', onClick: (e) => e.stopPropagation() }, () => g.customer.name),
             g.customer.guardian_name ? h('span', { class: 'ml-1 text-xs text-brand-text-muted' }, `（保護者：${g.customer.guardian_name}）`) : null,
-            g.has_memo ? h('span', { class: 'ml-1 inline-flex align-middle text-amber-600', title: g.rows.filter((r) => r.has_memo).map((r) => `${r.due_month}：${memoTitle(r)}`).join('\n') }, [h(StickyNote, { size: 13 })]) : null,
+            g.has_memo ? h('span', { class: 'ml-1 text-xs text-sky-700 dark:text-sky-300', title: g.rows.filter((r) => r.has_memo).map((r) => `${r.due_month}：${memoTitle(r)}`).join('\n'), 'aria-label': 'メモあり' }, '✎') : null,
             h('div', { class: 'text-xs text-brand-text-muted flex flex-wrap gap-x-3' }, [
                 g.customer.phone_number
                     ? h('a', { href: `tel:${g.customer.phone_number}`, class: 'inline-flex items-center gap-0.5 tabular-nums hover:underline', onClick: (e) => e.stopPropagation() }, [h(Phone, { size: 11 }), g.customer.phone_number])
@@ -422,7 +422,7 @@ const PersonRows = (fp) => {
         h('td', { class: `${sub} whitespace-nowrap text-xs`, colspan: 3 }, [
             rowBadge(r),
             r.is_paid && r.checker ? h('span', { class: 'ml-1 text-brand-text-muted' }, r.checker) : null,
-            r.has_memo ? h('span', { class: 'ml-1 inline-flex align-middle text-amber-600', title: memoTitle(r) }, [h(StickyNote, { size: 13 })]) : null,
+            r.has_memo ? h('span', { class: 'ml-1 text-xs text-sky-700 dark:text-sky-300', title: memoTitle(r), 'aria-label': 'メモあり' }, '✎') : null,
             h('button', { type: 'button', class: 'ml-2 text-brand-primary hover:underline', onClick: () => openDialog(r) }, '入金・メモ'),
             props.canEdit && r.is_paid && !r.receipts?.length
                 ? h('button', { type: 'button', class: 'ml-2 text-brand-text-muted hover:underline', onClick: () => unmark(r) }, '未払いに戻す')

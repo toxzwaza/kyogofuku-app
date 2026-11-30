@@ -17,32 +17,49 @@
             </template>
         </UiPageHeader>
 
-        <form class="mb-4 grid grid-cols-2 md:grid-cols-6 gap-2 items-end" @submit.prevent="search">
-            <div class="col-span-2">
-                <label class="block text-xs text-brand-text-muted mb-1">お客様名・かな</label>
-                <UiInput v-model="form.q" placeholder="例：山田" />
-            </div>
-            <div>
-                <label class="block text-xs text-brand-text-muted mb-1">信販会社</label>
-                <UiSelect v-model="form.company" :options="companyOptions" />
-            </div>
-            <div>
-                <label class="block text-xs text-brand-text-muted mb-1">状態</label>
-                <UiSelect v-model="form.status" :options="statusOptions" />
-            </div>
-            <div>
-                <label class="block text-xs text-brand-text-muted mb-1">担当者</label>
-                <UiInput v-model="form.staff" placeholder="例：平田" />
-            </div>
-            <div class="flex flex-col gap-1">
-                <label class="inline-flex items-center gap-1.5 text-xs">
-                    <input v-model="form.provisional" type="checkbox" true-value="1" false-value="" />
-                    仮登録だけ<span v-if="provisionalCount" class="text-brand-text-muted">（{{ provisionalCount }}件）</span>
+        <!-- 絞り込み：名前・状態・支払方法・遅れだけ を常に出し、ほかはたたむ（credit-16 の 1-7） -->
+        <form class="mb-4" @submit.prevent="search">
+            <div class="grid grid-cols-2 md:grid-cols-[2fr_1fr_1fr_auto_auto] gap-2 items-end">
+                <div class="col-span-2 md:col-span-1">
+                    <label class="block text-xs text-brand-text-muted mb-1">お客様名・かな</label>
+                    <UiInput v-model="form.q" placeholder="例：山田" />
+                </div>
+                <div>
+                    <label class="block text-xs text-brand-text-muted mb-1">状態</label>
+                    <UiSelect v-model="form.status" :options="statusOptions" />
+                </div>
+                <div>
+                    <label class="block text-xs text-brand-text-muted mb-1">支払方法</label>
+                    <UiSelect v-model="form.company" :options="companyOptions" />
+                </div>
+                <label class="inline-flex items-center gap-1.5 text-sm pb-2 whitespace-nowrap">
+                    <input v-model="form.late" type="checkbox" true-value="1" false-value="" />
+                    遅れだけ
                 </label>
-                <UiButton type="submit" variant="primary" block>
+                <UiButton type="submit" variant="primary">
                     <template #leading><Search :size="14" /></template>
                     検索
                 </UiButton>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-x-4 text-xs">
+                <button type="button" class="text-brand-primary hover:underline" @click="moreOpen = !moreOpen">
+                    {{ moreOpen ? '− 詳しい条件をたたむ' : '＋ 詳しい条件（担当・店舗・仮登録）' }}
+                </button>
+                <button v-if="hasFilter" type="button" class="text-brand-primary hover:underline" @click="clearFilters">条件を消す</button>
+            </div>
+            <div v-if="moreOpen" class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
+                <div>
+                    <label class="block text-xs text-brand-text-muted mb-1">担当者</label>
+                    <UiInput v-model="form.staff" placeholder="例：平田" />
+                </div>
+                <div>
+                    <label class="block text-xs text-brand-text-muted mb-1">店舗</label>
+                    <UiSelect v-model="form.shop" :options="shopOptions" />
+                </div>
+                <label class="inline-flex items-center gap-1.5 text-sm pb-2">
+                    <input v-model="form.provisional" type="checkbox" true-value="1" false-value="" />
+                    仮登録だけ<span v-if="provisionalCount" class="text-brand-text-muted">（{{ provisionalCount }}件）</span>
+                </label>
             </div>
         </form>
 
@@ -123,7 +140,16 @@ const props = defineProps({
     canEdit: Boolean,
 });
 
-const form = reactive({ ...props.filters });
+const blankFilters = { q: '', company: '', status: 'active', staff: '', shop: '', provisional: '', late: '' };
+const form = reactive({ ...blankFilters, ...props.filters });
+const moreOpen = ref(!!(form.staff || form.shop || form.provisional));
+const hasFilter = computed(() => ['q', 'company', 'staff', 'shop', 'provisional', 'late'].some((k) => form[k]) || form.status !== 'active');
+const clearFilters = () => { Object.assign(form, blankFilters); search(); };
+const shopOptions = computed(() => [
+    { value: '', label: 'すべて' },
+    ...(props.shops || []).map((s) => ({ value: String(s.id), label: s.name })),
+    { value: 'none', label: '店舗未設定' },
+]);
 // 仮登録だけを見るときは状態を「すべて」にする（完済になった仮登録も見落とさない）
 watch(() => form.provisional, (v) => { if (v === '1') form.status = 'all'; });
 

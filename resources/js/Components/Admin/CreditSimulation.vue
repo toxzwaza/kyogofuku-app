@@ -75,6 +75,10 @@
                     </tbody>
                 </table>
             </div>
+            <!-- この計算のまま契約を登録へ（credit-16 の 1-5）。編集できる人だけ -->
+            <div v-if="canRegister" class="flex justify-end">
+                <UiButton variant="primary" @click="register">この内容で契約を登録へ →</UiButton>
+            </div>
         </div>
     </UiDialog>
 </template>
@@ -88,8 +92,9 @@ import CreditBonusMonths from '@/Components/Admin/CreditBonusMonths.vue';
 const props = defineProps({
     open: { type: Boolean, default: false },
     customerId: { type: Number, required: true },
+    canRegister: { type: Boolean, default: false },
 });
-const emit = defineEmits(['update:open']);
+const emit = defineEmits(['update:open', 'register']);
 
 const nextMonth = () => {
     const d = new Date();
@@ -114,6 +119,22 @@ const errors = ref({});
 const result = ref(null);
 
 const yen = (v) => '¥' + Number(v || 0).toLocaleString();
+
+// 計算した内容を契約登録の入力にして渡す。元金は「元金と手数料から」ならその値、月額で入れたときは支払の合計
+const register = () => {
+    const r = result.value;
+    if (!r) return;
+    emit('register', {
+        start_month: input.start_month,
+        count: input.count,
+        monthly_amount: r.monthly_amount,
+        first_amount: r.first_amount,
+        bonus_months: r.bonus_months?.length && r.bonus_amount ? [...r.bonus_months] : [],
+        bonus_amount: r.bonus_months?.length && r.bonus_amount ? r.bonus_amount : null,
+        principal: input.mode === 'total' ? input.principal : r.added_total,
+        fee: input.mode === 'total' ? input.fee : null,
+    });
+};
 
 const calculate = async () => {
     loading.value = true;

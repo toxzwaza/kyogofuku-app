@@ -64,6 +64,9 @@ class CreditController extends Controller
             'note' => $c->note,
             'is_provisional' => (bool) $c->is_provisional,
             'provisional_note' => $c->provisional_note,
+            // 表に「賞」を出すため（credit-24）
+            'bonus_months' => $c->bonus_months ?: [],
+            'bonus_amount' => $c->bonus_amount,
             'scheduled_total' => (int) ($c->scheduled_total ?? 0),
             'unpaid_total' => (int) ($c->unpaid_total ?? 0),
             'payments_count' => (int) ($c->payments_count ?? 0),
@@ -92,6 +95,8 @@ class CreditController extends Controller
             'staff' => trim((string) $request->query('staff', '')),
             'shop' => $request->query('shop', ''),
             'provisional' => $request->query('provisional') === '1' ? '1' : '',
+            // 遅れのある契約だけ（自社・現金の分。支払予定日を過ぎた回か、予定日のない前の月の未払い）
+            'late' => $request->query('late') === '1' ? '1' : '',
         ];
 
         // 絞り込み（契約に対して）。お客様の一覧と、その中の明細の両方に同じ条件を使う
@@ -119,6 +124,10 @@ class CreditController extends Controller
             }
             if ($filters['provisional'] === '1') {
                 $query->where('is_provisional', true);
+            }
+            if ($filters['late'] === '1') {
+                $query->whereHas('company', fn ($cq) => $cq->where('needs_check', true))
+                    ->whereHas('payments', fn ($pq) => $pq->late());
             }
             if ($filters['shop'] === 'none') {
                 $query->whereHas('customer', fn ($cq) => $cq->whereNull('shop_id'));
