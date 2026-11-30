@@ -9,7 +9,7 @@ import UtmSourceChart from '@/Components/Admin/UtmSourceChart.vue';
 import {
     AlertCircle, ArrowRight, Clock, BarChart3,
     ClipboardList, ImageOff, FileX, ShieldAlert, HeartPulse,
-    Wallet, CalendarClock, CreditCard,
+    Wallet, CalendarClock, CreditCard, CheckCircle2,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -40,6 +40,8 @@ const creditCards = computed(() => {
           tone: 'accent', link: route('admin.credits.monthly') },
     ];
 });
+// 3枚とも 0件なら、カードを並べずに「すべて確認済み」の1行にする（credit-16 の 1-6）
+const creditAllClear = computed(() => creditCards.value.length > 0 && creditCards.value.every((c) => (c.data?.count ?? 0) === 0));
 const creditTone = (c) => (c.data?.count ?? 0) === 0 ? '' : {
     warning: 'text-brand-warning', danger: 'text-brand-danger', accent: 'text-brand-primary',
 }[c.tone];
@@ -203,7 +205,15 @@ const utmLabel = (s) => {
                 クレジットの確認
                 <span class="text-xs text-brand-text-muted font-sans">（自社・現金の分）</span>
             </h2>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Link
+                v-if="creditAllClear"
+                :href="route('admin.credits.monthly')"
+                class="flex items-center gap-2 rounded-soft border border-brand-border bg-brand-surface-2 px-4 py-3 text-sm text-brand-text-muted hover:border-brand-primary transition-colors"
+            >
+                <CheckCircle2 :size="16" class="text-brand-text-subtle" />
+                今月はすべて確認済み（遅れ・今日の支払予定日もありません）
+            </Link>
+            <div v-else class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Link v-for="c in creditCards" :key="c.key" :href="c.link" class="block">
                     <UiCard variant="default" class="h-full hover:border-brand-primary transition-colors cursor-pointer">
                         <div class="flex items-start justify-between">

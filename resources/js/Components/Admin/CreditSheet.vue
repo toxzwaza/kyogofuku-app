@@ -1,13 +1,6 @@
 <template>
     <div>
-        <!-- 凡例 -->
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs text-brand-text-muted">
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-green-50 border border-green-200"></span>支払済</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-amber-100 border border-amber-300"></span>今月・未払い（自社・現金）</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-red-100 border border-red-300"></span>遅れ（自社・現金）</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-brand-surface border border-brand-border"></span>これから</span>
-            <span>※ 信販会社の分は、月が過ぎると自動で支払済になります</span>
-        </div>
+        <CreditLegend class="mb-2" note="※ 信販会社の分は、月が過ぎると自動で済になります" />
 
         <div class="overflow-auto border border-brand-border rounded-soft max-h-[72vh] bg-brand-surface">
             <table class="text-xs border-separate border-spacing-0">
@@ -57,7 +50,7 @@
                                 :class="groupCellClass(g, m)"
                             >
                                 <template v-if="groupAmount(g, m)">
-                                    {{ num(groupAmount(g, m)) }}<Check v-if="groupPaid(g, m)" :size="10" class="inline ml-0.5 text-green-600" />
+                                    <span v-if="groupMemo(g, m)" class="mr-0.5 text-[11px] text-sky-700 dark:text-sky-300" :title="groupMemo(g, m)">✎</span>{{ num(groupAmount(g, m)) }}<Check v-if="groupPaid(g, m)" :size="10" class="inline ml-0.5 text-green-600" />
                                 </template>
                             </td>
                         </tr>
@@ -82,7 +75,7 @@
                                     :class="cellClass(r, m)"
                                 >
                                     <template v-if="r.cells[m]">
-                                        {{ num(r.cells[m].amount) }}<Check v-if="looksPaid(r, m)" :size="10" class="inline ml-0.5 text-green-600" />
+                                        <CreditPayMarks :cell="r.cells[m]" :bonus="isBonusMonth(r, m)" class="mr-0.5" />{{ num(r.cells[m].amount) }}<Check v-if="looksPaid(r, m)" :size="10" class="inline ml-0.5 text-green-600" />
                                     </template>
                                 </td>
                             </tr>
@@ -113,6 +106,9 @@
 import { Link } from '@inertiajs/vue3';
 import { Check, ChevronRight } from 'lucide-vue-next';
 import CreditCompanyMark from '@/Components/Admin/CreditCompanyMark.vue';
+import CreditPayMarks from '@/Components/Admin/CreditPayMarks.vue';
+import CreditLegend from '@/Components/Admin/CreditLegend.vue';
+import { payTone, payToneClass, mergeTones, isBonusMonth, memoTitle } from '@/constants/creditPayState';
 
 const props = defineProps({
     groups: { type: Array, required: true },
@@ -122,32 +118,20 @@ const props = defineProps({
     toggle: { type: Function, required: true },
 });
 
-// 信販会社の分は遅れが出ないので、過ぎた月は支払済として見せる
-const looksPaid = (r, m) => {
-    const c = r.cells[m];
-    if (!c) return false;
-    return c.is_paid || (!r.needs_check && m < props.thisMonth);
-};
+// 状態の色は一覧・顧客詳細・支払確認で共通（constants/creditPayState.js）。
+// 信販会社の分は遅れが出ないので、過ぎた月は済として見せる
+const tone = (r, m) => payTone(r.cells[m], m, props.thisMonth, r.needs_check);
+const looksPaid = (r, m) => tone(r, m) === 'paid';
+const cellClass = (r, m) => payToneClass(tone(r, m));
 
-const cellClass = (r, m) => {
-    const c = r.cells[m];
-    if (!c) return '';
-    if (looksPaid(r, m)) return 'bg-green-50 text-brand-text-muted';
-    // 支払予定日（繰越メモ）の前なら遅れにしない。is_late はサーバーで計算（credit-19）
-    if (c.is_late === false && c.promised_on) return 'bg-amber-100 font-semibold';
-    if (m < props.thisMonth || c.is_late) return 'bg-red-100 text-red-800 font-semibold';
-    if (m === props.thisMonth && r.needs_check) return 'bg-amber-100 font-semibold';
-    return '';
-};
-
-// お客様の行：その月の全契約の合計。1件でも遅れ・今月未払いがあればその色にする
+// お客様の行：その月の全契約の合計。遅れ ＞ 約束の日の前 ＞ 今月の未確認 の順でその色にする
 const groupAmount = (g, m) => g.contracts.reduce((s, r) => s + (r.cells[m]?.amount || 0), 0);
 const groupPaid = (g, m) => g.contracts.every((r) => !r.cells[m] || looksPaid(r, m));
 const groupCellClass = (g, m) => {
-    const classes = g.contracts.map((r) => cellClass(r, m));
-    return classes.find((c) => c.includes('bg-red')) || classes.find((c) => c.includes('bg-amber'))
-        || (groupAmount(g, m) && groupPaid(g, m) ? 'bg-green-50 text-brand-text-muted' : 'group-hover:bg-brand-surface-2');
+    const t = mergeTones(g.contracts.filter((r) => r.cells[m]).map((r) => tone(r, m)));
+    return payToneClass(t) || 'group-hover:bg-brand-surface-2';
 };
+const groupMemo = (g, m) => g.contracts.map((r) => r.cells[m]).filter((c) => c?.has_memo).map(memoTitle).join('\n');
 
 const monthTotal = (m) => props.groups.reduce((s, g) => s + groupAmount(g, m), 0);
 const num = (v) => Number(v || 0).toLocaleString();
