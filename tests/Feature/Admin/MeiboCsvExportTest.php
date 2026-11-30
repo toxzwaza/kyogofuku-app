@@ -134,7 +134,7 @@ class MeiboCsvExportTest extends TestCase
 
     public function test_all_preset_has_list_columns_in_list_order(): void
     {
-        $p1 = MeiboPerson::factory()->create(['pref' => '福井県', 'seijin_year' => 2029, 'kana' => 'イ', 'birth_date' => '2008-05-05', 'gender' => '女']);
+        $p1 = MeiboPerson::factory()->r11()->create(['pref' => '福井県', 'seijin_year' => 2029, 'kana' => 'イ', 'birth_date' => '2008-05-05', 'gender' => '女', 'yukata_trigger' => 'チラシ・SNS']);
         $p2 = MeiboPerson::factory()->create(['pref' => '岡山県', 'seijin_year' => 2030, 'kana' => 'ア']);
         $p3 = MeiboPerson::factory()->create(['pref' => '福井県', 'seijin_year' => 2028, 'kana' => 'ウ']);
 
@@ -146,12 +146,14 @@ class MeiboCsvExportTest extends TestCase
         $rows = $this->rows($res->streamedContent());
         $this->assertSame([
             '統合ID', '都道府県', '成人式年', '氏名', 'フリガナ', '郵便番号', '住所', '電話', '携帯',
-            '保護者氏名', 'DM状態', 'DM備考', '出所', '統合件数',
+            '保護者氏名', 'DM状態', 'DM備考', '出所', '統合件数', '浴衣きっかけ',
         ], $rows[0]);
         // 一覧の並び：県 → 成人式年 → フリガナ
         $this->assertSame([$p2->master_code, $p3->master_code, $p1->master_code], array_column(array_slice($rows, 1), 0));
         // 成人式年は西暦の数字
         $this->assertSame('2029', $rows[3][2]);
+        // 浴衣から来た人はきっかけが入り、それ以外は空
+        $this->assertSame(['', '', 'チラシ・SNS'], array_column(array_slice($rows, 1), 14));
         // 生年月日・性別は出ない
         $this->assertStringNotContainsString('2008-05-05', $res->streamedContent());
     }

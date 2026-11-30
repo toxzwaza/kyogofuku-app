@@ -13,17 +13,17 @@ use Illuminate\Support\Facades\DB;
  */
 class MeiboQuery
 {
-    /** 一覧で返す項目（画面が使う 15 項目だけ。生年月日・性別・保護者フリガナは返さない） */
+    /** 一覧で返す項目（画面が使う 16 項目だけ。生年月日・性別・保護者フリガナは返さない） */
     public const LIST_COLUMNS = [
         'id', 'master_code', 'pref', 'seijin_year', 'name', 'kana', 'zip', 'address', 'tel', 'mobile',
-        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count',
+        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'yukata_trigger',
     ];
 
     /** キーワードで探す列 */
     private const KEYWORD_COLUMNS = ['name', 'kana', 'guardian_name', 'address', 'zip', 'tel', 'mobile'];
 
     /**
-     * 絞り込み：pref・seijin_year・status・source（r11／other）・q（キーワード。全角・半角スペースの違いは無視）
+     * 絞り込み：pref・seijin_year・status・source（r11／other／yukata＝浴衣から来た人）・q（キーワード。全角・半角スペースの違いは無視）
      */
     public function filtered(array $f): Builder
     {
@@ -41,6 +41,8 @@ class MeiboQuery
             $q->fromR11();
         } elseif (($f['source'] ?? '') === 'other') {
             $q->notFromR11();
+        } elseif (($f['source'] ?? '') === 'yukata') {
+            $q->yukata();
         }
         $kw = self::normalizeKeyword($f['q'] ?? '');
         if ($kw !== '') {
@@ -285,6 +287,7 @@ class MeiboQuery
             'dm_note' => $s($p->dm_note),
             'source_versions' => $s($p->source_versions),
             'merge_count' => (int) $p->merge_count,
+            'yukata_trigger' => $s($p->yukata_trigger),
         ];
     }
 

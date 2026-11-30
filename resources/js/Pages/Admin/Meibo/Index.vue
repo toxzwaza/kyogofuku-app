@@ -148,7 +148,7 @@
                                 <UiBadge :variant="DM_STATUS_VARIANT[r.dm_status]">{{ r.dm_status }}</UiBadge>
                                 <div v-if="r.dm_note" class="mt-0.5 text-[11px] text-brand-text-muted max-w-[10rem] truncate" :title="r.dm_note">{{ r.dm_note }}</div>
                             </td>
-                            <td class="px-3 py-2.5"><SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" /></td>
+                            <td class="px-3 py-2.5"><SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" :yukata-trigger="r.yukata_trigger" /></td>
                             <td class="px-3 py-2.5 text-right">
                                 <UiButton size="sm" variant="ghost" class="whitespace-nowrap" @click="openEdit(r)">状態変更</UiButton>
                             </td>
@@ -179,7 +179,7 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-medium">{{ r.name }}</span>
                         <UiBadge :variant="DM_STATUS_VARIANT[r.dm_status]" size="sm">{{ r.dm_status }}</UiBadge>
-                        <SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" />
+                        <SourceBadge :source-versions="r.source_versions" :merge-count="r.merge_count" :yukata-trigger="r.yukata_trigger" />
                     </div>
                     <div class="text-xs text-brand-text-muted">{{ r.kana || '―' }}・{{ r.pref }}・{{ wareki(r.seijin_year) }}</div>
                     <div class="text-sm">〒{{ r.zip }} {{ r.address }}</div>
@@ -246,7 +246,7 @@ const toast = useToast();
 const exportOpen = ref(false);
 
 const FILTER_KEYS = ['pref', 'seijin_year', 'status', 'source', 'q'];
-const SOURCE_LABELS = { r11: 'R11 成人名簿の人', other: 'R11 以外' };
+const SOURCE_LABELS = { r11: 'R11 成人名簿の人', other: 'R11 以外', yukata: '浴衣から来た人' };
 
 // 絞り込みは URL の ?pref=… にも残す（戻る・共有で同じ条件になる）
 const initial = (() => {
@@ -271,6 +271,7 @@ const sourceOptions = [
     { value: '', label: 'すべて' },
     { value: 'r11', label: 'R11 成人名簿の人' },
     { value: 'other', label: 'R11 以外' },
+    { value: 'yukata', label: '浴衣から来た人' },
 ];
 
 const activeChips = computed(() => FILTER_KEYS

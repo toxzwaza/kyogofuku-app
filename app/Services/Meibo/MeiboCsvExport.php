@@ -32,6 +32,7 @@ class MeiboCsvExport
         'dm_note' => 'DM備考',
         'source_versions' => '出所',
         'merge_count' => '統合件数',
+        'yukata_trigger' => '浴衣きっかけ',
         'addressee_name' => '宛名氏名',
         'addressee_kana' => '宛名フリガナ',
         'tantou' => '担当',
@@ -48,7 +49,7 @@ class MeiboCsvExport
             'label' => '全項目',
             'columns' => [
                 'master_code', 'pref', 'seijin_year', 'name', 'kana', 'zip', 'address', 'tel', 'mobile',
-                'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count',
+                'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'yukata_trigger',
             ],
             'order' => 'list',
         ],
@@ -59,7 +60,7 @@ class MeiboCsvExport
     /** DB から読む列（宛名・担当は読んだ値から作る） */
     private const DB_COLUMNS = [
         'id', 'master_code', 'pref', 'seijin_year', 'name', 'kana', 'zip', 'address', 'tel', 'mobile',
-        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count',
+        'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count', 'yukata_trigger',
     ];
 
     /**

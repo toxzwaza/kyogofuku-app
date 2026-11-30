@@ -9,7 +9,7 @@
                 <dt class="text-brand-text-muted text-xs pt-0.5">保護者</dt>
                 <dd>{{ person.guardian_name || '―' }}</dd>
                 <dt class="text-brand-text-muted text-xs pt-0.5">出所</dt>
-                <dd><SourceBadge :source-versions="person.source_versions" :merge-count="person.merge_count" /></dd>
+                <dd><SourceBadge :source-versions="person.source_versions" :merge-count="person.merge_count" :yukata-trigger="person.yukata_trigger" /></dd>
             </dl>
 
             <fieldset>

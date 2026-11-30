@@ -64,6 +64,8 @@ const weighted = (() => {
     return () => AREAS[pick(list)];
 })();
 
+const YUKATA_TRIGGERS = ['チラシ', 'SNS', '口コミ', 'Webサイト', 'チラシ・SNS', '未記入'];
+
 function buildPersons(n) {
     const rows = [];
     for (let id = 1; id <= n; id++) {
@@ -96,6 +98,8 @@ function buildPersons(n) {
             dm_note: status === '未達' ? pick(NOTES_MISS) : status === '停止' ? pick(NOTES_STOP) : '',
             source_versions: [...sources].join('/'),
             merge_count: sources.size,
+            // 浴衣から来た人（R11 の人の一部。乱数の並びを変えないよう id で決める）
+            yukata_trigger: sources.has(R11_SOURCE_CODE) && id % 7 === 0 ? YUKATA_TRIGGERS[(id / 7) % YUKATA_TRIGGERS.length] : '',
             lat: area.lat + ((townIdx % 4) - 1.5) * 0.012,
             lng: area.lng + (Math.floor(townIdx / 4) - 0.5) * 0.016,
         });
@@ -148,6 +152,7 @@ function filterPersons(f = {}) {
         if (f.status && p.dm_status !== f.status) return false;
         if (f.source === 'r11' && !hasR11(p.source_versions)) return false;
         if (f.source === 'other' && hasR11(p.source_versions)) return false;
+        if (f.source === 'yukata' && !p.yukata_trigger) return false;
         if (q) {
             const hay = [p.name, p.kana, p.guardian_name, p.address, p.zip, p.tel, p.mobile].join(' ');
             // 全角・半角スペースの違いは無視する
