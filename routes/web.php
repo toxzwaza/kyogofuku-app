@@ -424,6 +424,7 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::put('/credits/{creditContract}', [AdminCreditController::class, 'update'])->name('credits.update');
     Route::post('/credits/{creditContract}/regenerate', [AdminCreditController::class, 'regenerate'])->name('credits.regenerate');
     Route::get('/customers/{customer}/credits', [AdminCreditController::class, 'forCustomer'])->name('customers.credits');
+    Route::get('/customers/{customer}/credits/simulate', [AdminCreditController::class, 'simulate'])->name('customers.credits.simulate');
 
     // 顧客管理
     Route::get('/customers', [AdminCustomerController::class, 'index'])->name('customers.index');

@@ -9,9 +9,11 @@ use App\Models\CreditPayment;
 use App\Models\Customer;
 use App\Models\Shop;
 use App\Models\User;
+use App\Services\CreditSchedule;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /**
@@ -319,13 +321,31 @@ class CreditController extends Controller
             'customer_id' => 'nullable|required_without:new_customer_name|exists:customers,id',
             'new_customer_name' => 'nullable|required_without:customer_id|string|max:255',
             'new_customer_kana' => 'nullable|string|max:255',
-            'start_month' => 'required|date_format:Y-m',
-            'count' => 'required|integer|min:1|max:120',
-            'monthly_amount' => 'required|integer|min:0',
-            'first_amount' => 'nullable|integer|min:0',
-        ]));
+        ], $this->scheduleRules()));
+        $this->ensureBonusComplete($validated);
 
-        $contract = DB::transaction(function () use ($validated, $request) {
+        $contract = $this->createContract($validated, $request);
+
+        // 顧客詳細などから画面を移らずに登録するとき（JSON で受け取る）
+        if ($request->wantsJson()) {
+            return response()->json([
+                'contract_id' => $contract->id,
+                'customer_id' => $contract->customer_id,
+                'message' => '契約を登録しました。',
+            ], 201);
+        }
+
+        return redirect()->route('admin.credits.edit', $contract)
+            ->with('success', '契約を登録しました。月ごとの金額はこの画面で直せます。');
+    }
+
+    /**
+     * 契約の登録（お客様の新規作成・支払予定の作成まで）。
+     * 契約登録の画面からも、顧客詳細からも同じ処理を使う。
+     */
+    private function createContract(array $validated, Request $request): CreditContract
+    {
+        return DB::transaction(function () use ($validated, $request) {
             $customerId = $validated['customer_id'] ?? null;
             if (!$customerId) {
                 // 新しい顧客。所属店舗は分からないので空のまま（あとで顧客画面から登録）
@@ -343,18 +363,10 @@ class CreditController extends Controller
                 'created_by' => $request->user()->id,
                 'updated_by' => $request->user()->id,
             ]));
-            $contract->regenerateSchedule(
-                $validated['start_month'].'-01',
-                (int) $validated['count'],
-                (int) $validated['monthly_amount'],
-                isset($validated['first_amount']) ? (int) $validated['first_amount'] : null,
-            );
+            $this->applySchedule($contract, $validated);
 
             return $contract;
         });
-
-        return redirect()->route('admin.credits.edit', $contract)
-            ->with('success', '契約を登録しました。月ごとの金額はこの画面で直せます。');
     }
 
     /** 契約の編集（支払予定の表つき） */
@@ -366,7 +378,7 @@ class CreditController extends Controller
         return Inertia::render('Admin/Credit/Form', [
             'contract' => array_merge($creditContract->only([
                 'id', 'credit_company_id', 'item_name', 'principal', 'fee', 'staff_user_id', 'staff_name', 'status', 'note', 'source_file',
-                'is_provisional', 'provisional_note',
+                'is_provisional', 'provisional_note', 'bonus_months', 'bonus_amount',
             ]), [
                 'contract_date' => $creditContract->contract_date?->format('Y-m-d'),
                 'confirmed_at' => $creditContract->confirmed_at?->format('Y-m-d H:i'),
@@ -439,20 +451,11 @@ class CreditController extends Controller
     {
         $this->ensureCanEdit($request);
 
-        $validated = $request->validate([
-            'start_month' => 'required|date_format:Y-m',
-            'count' => 'required|integer|min:1|max:120',
-            'monthly_amount' => 'required|integer|min:0',
-            'first_amount' => 'nullable|integer|min:0',
-        ]);
+        $validated = $request->validate($this->scheduleRules());
+        $this->ensureBonusComplete($validated);
 
         DB::transaction(function () use ($validated, $creditContract) {
-            $creditContract->regenerateSchedule(
-                $validated['start_month'].'-01',
-                (int) $validated['count'],
-                (int) $validated['monthly_amount'],
-                isset($validated['first_amount']) ? (int) $validated['first_amount'] : null,
-            );
+            $this->applySchedule($creditContract, $validated);
             $creditContract->refreshStatus();
         });
 
@@ -481,6 +484,123 @@ class CreditController extends Controller
             ])),
             'canEdit' => $request->user()->canEditCredit(),
         ]);
+    }
+
+    /**
+     * 5. 支払シミュレーション（顧客詳細から開く。保存はしない）。
+     * 新しい契約の支払予定を契約登録と同じ計算（CreditSchedule）で作り、
+     * 月ごとに「今の支払額（そのお客様の今の契約の合計）＋追加分＝合計」を返す。
+     */
+    public function simulate(Request $request, Customer $customer)
+    {
+        $validated = $request->validate([
+            'start_month' => 'required|date_format:Y-m',
+            'count' => 'required|integer|min:1|max:120',
+            // monthly＝月額で入れる／total＝元金と手数料から月額を割り出す
+            'mode' => 'nullable|in:monthly,total',
+            'monthly_amount' => 'nullable|required_unless:mode,total|integer|min:0',
+            'first_amount' => 'nullable|integer|min:0',
+            'principal' => 'nullable|required_if:mode,total|integer|min:0',
+            'fee' => 'nullable|integer|min:0',
+            'bonus_months' => 'nullable|array',
+            'bonus_months.*' => 'integer|between:1,12',
+            'bonus_amount' => 'nullable|integer|min:0',
+        ]);
+        $this->ensureBonusComplete($validated);
+
+        $bonusMonths = CreditSchedule::normalizeBonusMonths($validated['bonus_months'] ?? []);
+        $bonusAmount = isset($validated['bonus_amount']) ? (int) $validated['bonus_amount'] : null;
+        $count = (int) $validated['count'];
+        $mode = $validated['mode'] ?? 'monthly';
+
+        if ($mode === 'total') {
+            $total = (int) $validated['principal'] + (int) ($validated['fee'] ?? 0);
+            $split = CreditSchedule::splitTotal($total, $validated['start_month'], $count, $bonusMonths, $bonusAmount);
+            if ($split === null) {
+                throw ValidationException::withMessages(['bonus_amount' => 'ボーナスの加算分だけで元金＋手数料を超えています。']);
+            }
+            $monthly = $split['monthly_amount'];
+            $first = $split['first_amount'];
+        } else {
+            $monthly = (int) $validated['monthly_amount'];
+            $first = isset($validated['first_amount']) ? (int) $validated['first_amount'] : null;
+        }
+
+        $schedule = CreditSchedule::build($validated['start_month'], $count, $monthly, $first, $bonusMonths, $bonusAmount);
+        $from = $schedule[0]['due_month'];
+        $to = end($schedule)['due_month'];
+
+        // そのお客様の今の契約（解約・組換を除く）の月ごとの予定額
+        $current = CreditPayment::query()
+            ->whereHas('contract', fn ($q) => $q->where('customer_id', $customer->id)
+                ->where('status', '!=', CreditContract::STATUS_CANCELLED))
+            ->whereBetween('due_month', [$from, $to])
+            ->get(['due_month', 'amount'])
+            ->groupBy(fn ($p) => $p->due_month->format('Y-m'))
+            ->map(fn ($g) => (int) $g->sum('amount'));
+
+        $rows = array_map(function ($r) use ($current) {
+            $ym = substr($r['due_month'], 0, 7);
+            $now = (int) ($current[$ym] ?? 0);
+
+            return [
+                'month' => $ym,
+                'current' => $now,
+                'added' => $r['amount'],
+                'total' => $now + $r['amount'],
+                'is_bonus' => $r['is_bonus'],
+            ];
+        }, $schedule);
+
+        return response()->json([
+            'monthly_amount' => $monthly,
+            'first_amount' => $first,
+            'bonus_months' => $bonusMonths,
+            'bonus_amount' => $bonusAmount,
+            'rows' => $rows,
+            'added_total' => array_sum(array_column($rows, 'added')),
+            'max_total' => max(array_column($rows, 'total')),
+            'end_month' => substr($to, 0, 7),
+        ]);
+    }
+
+    /** 支払予定の作り方（契約登録・作り直しで共通） */
+    private function scheduleRules(): array
+    {
+        return [
+            'start_month' => 'required|date_format:Y-m',
+            'count' => 'required|integer|min:1|max:120',
+            'monthly_amount' => 'required|integer|min:0',
+            'first_amount' => 'nullable|integer|min:0',
+            'bonus_months' => 'nullable|array',
+            'bonus_months.*' => 'integer|between:1,12',
+            'bonus_amount' => 'nullable|integer|min:0',
+        ];
+    }
+
+    /** ボーナス月と加算額は両方そろって意味がある。片方だけなら入力の漏れとして知らせる */
+    private function ensureBonusComplete(array $v): void
+    {
+        $months = CreditSchedule::normalizeBonusMonths($v['bonus_months'] ?? []);
+        $amount = (int) ($v['bonus_amount'] ?? 0);
+        if ($months && $amount <= 0) {
+            throw ValidationException::withMessages(['bonus_amount' => 'ボーナス時の加算額を入れてください。']);
+        }
+        if (! $months && $amount > 0) {
+            throw ValidationException::withMessages(['bonus_months' => 'ボーナス月を選んでください。']);
+        }
+    }
+
+    private function applySchedule(CreditContract $contract, array $v): void
+    {
+        $contract->regenerateSchedule(
+            $v['start_month'].'-01',
+            (int) $v['count'],
+            (int) $v['monthly_amount'],
+            isset($v['first_amount']) ? (int) $v['first_amount'] : null,
+            CreditSchedule::normalizeBonusMonths($v['bonus_months'] ?? []),
+            isset($v['bonus_amount']) ? (int) $v['bonus_amount'] : null,
+        );
     }
 
     /** 仮登録（確認中）の契約は信販会社が未定のままでも保存できる */
