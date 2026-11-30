@@ -419,6 +419,11 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::get('/credits', [AdminCreditController::class, 'index'])->name('credits.index');
     Route::get('/credits/monthly', [AdminCreditController::class, 'monthly'])->name('credits.monthly');
     Route::post('/credits/payments/paid', [AdminCreditController::class, 'markPaid'])->name('credits.payments.paid');
+    // 入金の記録（一部入金・入金日・振込／窓口）と繰越メモ（支払予定日・メモ）
+    Route::get('/credits/payments/{creditPayment}', [AdminCreditController::class, 'paymentDetail'])->name('credits.payments.show');
+    Route::post('/credits/payments/{creditPayment}/receipts', [AdminCreditController::class, 'storeReceipt'])->name('credits.payments.receipts.store');
+    Route::delete('/credits/receipts/{creditPaymentReceipt}', [AdminCreditController::class, 'destroyReceipt'])->name('credits.receipts.destroy');
+    Route::put('/credits/payments/{creditPayment}/promise', [AdminCreditController::class, 'savePromise'])->name('credits.payments.promise');
     Route::get('/credits/create', [AdminCreditController::class, 'create'])->name('credits.create');
     Route::post('/credits', [AdminCreditController::class, 'store'])->name('credits.store');
     Route::get('/credits/{creditContract}/edit', [AdminCreditController::class, 'edit'])->name('credits.edit');

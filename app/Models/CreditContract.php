@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class CreditContract extends Model
 {
@@ -123,5 +124,41 @@ class CreditContract extends Model
         self::query()->whereIn('id', $contractIds)->get()->each->refreshStatus();
 
         return $count;
+    }
+
+    /** まだ受け取っていない額の合計（未払い・一部入金の回の残り） */
+    public function remainingTotal(): int
+    {
+        return (int) $this->payments()->where('is_paid', false)->get()->sum(fn (CreditPayment $p) => $p->remaining);
+    }
+
+    /**
+     * まとめて入金されたお金を、古い月の未払い（一部入金を含む）から順に充てる。
+     * 1回分ごとに入金の記録を1件ずつ残し、届いた回は支払済にする。
+     *
+     * @return array<int, array{payment: CreditPayment, amount: int}> 充てた回と額（古い順）
+     */
+    public function allocateReceipt(string $receivedOn, int $amount, string $method, ?string $note, ?User $by): array
+    {
+        return DB::transaction(function () use ($receivedOn, $amount, $method, $note, $by) {
+            $left = $amount;
+            $done = [];
+            $payments = $this->payments()->where('is_paid', false)->lockForUpdate()->get();
+            foreach ($payments as $p) {
+                if ($left <= 0) {
+                    break;
+                }
+                $part = min($left, $p->remaining);
+                if ($part <= 0) {
+                    continue;
+                }
+                $p->setRelation('contract', $this);
+                $p->recordReceipt($receivedOn, $part, $method, $note, $by);
+                $done[] = ['payment' => $p, 'amount' => $part];
+                $left -= $part;
+            }
+
+            return $done;
+        });
     }
 }

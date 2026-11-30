@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CreditCompany;
 use App\Models\CreditContract;
 use App\Models\CreditPayment;
+use App\Models\CreditPaymentReceipt;
 use App\Models\Customer;
 use App\Models\Shop;
 use App\Models\User;
@@ -33,7 +34,8 @@ class CreditController extends Controller
         return CreditContract::query()
             ->with(['customer:id,name,kana,guardian_name,shop_id', 'customer.shop:id,name', 'company:id,name,needs_check', 'staff:id,name'])
             ->withSum(['payments as scheduled_total' => fn ($q) => $q], 'amount')
-            ->withSum(['payments as unpaid_total' => fn ($q) => $q->where('is_paid', false)], 'amount')
+            // 未払い残額：一部入金の分は引く
+            ->withAggregate(['payments as unpaid_total' => fn ($q) => $q->where('is_paid', false)], 'SUM(credit_payments.amount - credit_payments.paid_amount)', null)
             ->withCount('payments');
     }
 
@@ -173,7 +175,10 @@ class CreditController extends Controller
                 $row = $this->contractRow($c);
                 if ($view === 'sheet') {
                     $row['cells'] = $c->payments->mapWithKeys(fn ($p) => [
-                        $p->due_month->format('Y-m') => ['amount' => (int) $p->amount, 'is_paid' => (bool) $p->is_paid],
+                        $p->due_month->format('Y-m') => array_merge(
+                            ['amount' => (int) $p->amount, 'is_paid' => (bool) $p->is_paid],
+                            $p->payState(),
+                        ),
                     ]);
                 }
 
@@ -227,7 +232,7 @@ class CreditController extends Controller
         }
 
         $base = CreditPayment::query()
-            ->with(['contract.customer:id,name,kana,guardian_name', 'contract.company:id,name', 'contract.staff:id,name', 'checker:id,name'])
+            ->with(['contract.customer:id,name,kana,guardian_name', 'contract.company:id,name', 'contract.staff:id,name', 'checker:id,name', 'receipts.creator:id,name'])
             ->whereHas('contract', function ($q) {
                 $q->where('status', '!=', CreditContract::STATUS_CANCELLED)
                     ->whereHas('company', fn ($c) => $c->where('needs_check', true));
@@ -245,7 +250,8 @@ class CreditController extends Controller
             'company' => $p->contract->company?->name,
             'item_name' => $p->contract->item_name,
             'staff' => $p->contract->staff_label,
-        ];
+            'receipts' => $p->receipts->map->toRow()->values(),
+        ] + $p->payState();
 
         $thisMonth = (clone $base)->whereDate('due_month', $month->toDateString())
             ->get()
@@ -253,7 +259,7 @@ class CreditController extends Controller
             ->values()
             ->map($row);
 
-        // 前の月までで未払いのまま残っているもの（遅れ）
+        // 前の月までで未払いのまま残っているもの（is_late＝遅れ。支払予定日の前なら false＝繰越中）
         $overdue = (clone $base)->whereDate('due_month', '<', $month->toDateString())
             ->where('is_paid', false)
             ->orderBy('due_month')
@@ -264,6 +270,8 @@ class CreditController extends Controller
             'month' => $month->format('Y-m'),
             'payments' => $thisMonth,
             'overdue' => $overdue,
+            'today' => now()->toDateString(),
+            'receiptMethods' => CreditPaymentReceipt::METHOD_LABELS,
             'canEdit' => $request->user()->canEditCredit(),
         ]);
     }
@@ -293,6 +301,113 @@ class CreditController extends Controller
         });
 
         return back()->with('success', $validated['is_paid'] ? '支払済にしました。' : '未払いに戻しました。');
+    }
+
+    /** 1回分の支払いの入金とメモ（JSON。今月の支払確認のダイアログ用） */
+    public function paymentDetail(Request $request, CreditPayment $creditPayment)
+    {
+        $creditPayment->load(['receipts.creator:id,name', 'memoUpdater:id,name']);
+
+        return response()->json($this->paymentDetailRow($creditPayment));
+    }
+
+    /**
+     * 入金を記録する（一部入金も可。合計が予定額に届いたら支払済）。
+     * spread が付いていれば、まとめて入金として、この契約の古い月の未払いから順に充てる。
+     */
+    public function storeReceipt(Request $request, CreditPayment $creditPayment)
+    {
+        $this->ensureCanEdit($request);
+
+        $spread = $request->boolean('spread');
+        $contract = $creditPayment->contract;
+        $max = $spread
+            ? $contract->remainingTotal()
+            : max(0, (int) $creditPayment->amount - (int) $creditPayment->paid_amount);
+        $validated = $request->validate([
+            'received_on' => 'required|date',
+            'amount' => 'required|integer|min:1|max:'.$max,
+            'method' => 'required|in:'.implode(',', array_keys(CreditPaymentReceipt::METHOD_LABELS)),
+            'note' => 'nullable|string|max:255',
+        ], [
+            'amount.max' => $max <= 0
+                ? ($spread ? 'この契約に未払いの回はありません。' : 'この回は入金済みです。')
+                : ($spread ? '入金額は契約の残り（¥'.number_format($max).'）までにしてください。' : '入金額は残り（¥'.number_format($max).'）までにしてください。'),
+        ]);
+
+        if ($spread) {
+            $done = $contract->allocateReceipt(
+                $validated['received_on'],
+                (int) $validated['amount'],
+                $validated['method'],
+                $validated['note'] ?? null,
+                $request->user(),
+            );
+            $parts = collect($done)->map(fn ($d) => $d['payment']->due_month->format('n').'月分 ¥'.number_format($d['amount']))->implode('、');
+
+            return $this->paymentResponse($request, $creditPayment->refresh(), '古い月から順に充てました（'.$parts.'）。');
+        }
+
+        $creditPayment->recordReceipt(
+            $validated['received_on'],
+            (int) $validated['amount'],
+            $validated['method'],
+            $validated['note'] ?? null,
+            $request->user(),
+        );
+
+        return $this->paymentResponse($request, $creditPayment->refresh(), $creditPayment->is_paid ? '入金を記録し、支払済にしました。' : '入金を記録しました（一部入金）。');
+    }
+
+    /** 入金の記録を取り消す */
+    public function destroyReceipt(Request $request, CreditPaymentReceipt $creditPaymentReceipt)
+    {
+        $this->ensureCanEdit($request);
+
+        $payment = $creditPaymentReceipt->payment;
+        $payment->removeReceipt($creditPaymentReceipt, $request->user());
+
+        return $this->paymentResponse($request, $payment->refresh(), '入金の記録を取り消しました。');
+    }
+
+    /** 繰越メモ（支払予定日・メモ）を残す。両方空にすると消える */
+    public function savePromise(Request $request, CreditPayment $creditPayment)
+    {
+        $this->ensureCanEdit($request);
+
+        $validated = $request->validate([
+            'promised_on' => 'nullable|date',
+            'memo' => 'nullable|string|max:2000',
+        ]);
+        $creditPayment->savePromise($validated['promised_on'] ?? null, $validated['memo'] ?? null, $request->user());
+
+        return $this->paymentResponse($request, $creditPayment->refresh(), 'メモを保存しました。');
+    }
+
+    private function paymentDetailRow(CreditPayment $p): array
+    {
+        $p->loadMissing(['receipts.creator:id,name', 'memoUpdater:id,name']);
+
+        return [
+            'id' => $p->id,
+            'due_month' => $p->due_month->format('Y-m'),
+            'amount' => (int) $p->amount,
+            'is_paid' => (bool) $p->is_paid,
+            'receipts' => $p->receipts->map->toRow()->values(),
+            'memo_updated_at' => $p->memo_updated_at?->format('Y-m-d H:i'),
+            'memo_updater' => $p->memoUpdater?->name,
+            'contract_remaining' => $p->contract ? $p->contract->remainingTotal() : 0,
+        ] + $p->payState();
+    }
+
+    /** 画面（Inertia）からは元の画面へ戻し、fetch からは JSON を返す */
+    private function paymentResponse(Request $request, CreditPayment $p, string $message)
+    {
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(['message' => $message, 'payment' => $this->paymentDetailRow($p)]);
+        }
+
+        return back()->with('success', $message);
     }
 
     /** 4. 契約登録フォーム */
@@ -378,7 +493,7 @@ class CreditController extends Controller
                     'is_paid' => $p->is_paid,
                     'checker' => $p->checker?->name,
                     'paid_checked_at' => $p->paid_checked_at?->format('Y-m-d'),
-                ]),
+                ] + $p->payState()),
             ]),
             'customer' => $creditContract->customer,
             'companies' => $this->companyOptions(),
@@ -446,6 +561,11 @@ class CreditController extends Controller
             'first_amount' => 'nullable|integer|min:0',
         ]);
 
+        // 作り直すと予定が消え、入金の記録も一緒に消えてしまうので止める
+        if (CreditPaymentReceipt::query()->whereIn('credit_payment_id', $creditContract->payments()->select('id'))->exists()) {
+            return back()->withErrors(['regenerate' => '入金の記録がある契約は予定を作り直せません。月ごとの金額を直してください。']);
+        }
+
         DB::transaction(function () use ($validated, $creditContract) {
             $creditContract->regenerateSchedule(
                 $validated['start_month'].'-01',
@@ -477,7 +597,7 @@ class CreditController extends Controller
                     'due_month' => $p->due_month->format('Y-m'),
                     'amount' => $p->amount,
                     'is_paid' => $p->is_paid,
-                ]),
+                ] + $p->payState()),
             ])),
             'canEdit' => $request->user()->canEditCredit(),
         ]);
