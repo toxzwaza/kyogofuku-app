@@ -418,6 +418,8 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     // クレジット支払管理（閲覧は全スタッフ。登録・修正は can_edit_credit のみ）
     Route::get('/credits', [AdminCreditController::class, 'index'])->name('credits.index');
     Route::get('/credits/monthly', [AdminCreditController::class, 'monthly'])->name('credits.monthly');
+    Route::get('/credits/monthly/csv', [AdminCreditController::class, 'monthlyCsv'])->name('credits.monthly.csv');
+    Route::post('/credits/payments/receive', [AdminCreditController::class, 'receiveBulk'])->name('credits.payments.receive');
     Route::post('/credits/payments/paid', [AdminCreditController::class, 'markPaid'])->name('credits.payments.paid');
     // 入金の記録（一部入金・入金日・振込／窓口）と繰越メモ（支払予定日・メモ）
     Route::get('/credits/payments/{creditPayment}', [AdminCreditController::class, 'paymentDetail'])->name('credits.payments.show');
