@@ -9,6 +9,7 @@ import UtmSourceChart from '@/Components/Admin/UtmSourceChart.vue';
 import {
     AlertCircle, ArrowRight, Clock, BarChart3,
     ClipboardList, ImageOff, FileX, ShieldAlert, HeartPulse,
+    Wallet, CalendarClock, CreditCard,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -21,7 +22,27 @@ const props = defineProps({
     user_shop_ids: { type: Array, default: () => [] },
     recent_reservations: { type: Array, default: () => [] },
     utm_dist: { type: Array, default: () => [] },
+    // クレジットの確認（can_edit_credit の人だけ。ほかの人は null でカードを出さない）
+    credit_alerts: { type: Object, default: null },
 });
+
+// クレジットのカード（credit-23）。押すと「今月の支払確認」へ移る
+const yen = (n) => `¥${Number(n || 0).toLocaleString()}`;
+const creditCards = computed(() => {
+    const a = props.credit_alerts;
+    if (!a) return [];
+    return [
+        { key: 'month', title: '今月の未確認', unit: '件', data: a.month, icon: Wallet,
+          tone: 'warning', link: route('admin.credits.monthly', { state: 'unpaid' }) },
+        { key: 'late', title: '遅れ', unit: '件', data: a.late, icon: AlertCircle,
+          tone: 'danger', link: route('admin.credits.monthly', { state: 'late' }) },
+        { key: 'today', title: '今日が支払予定日', unit: '件', data: a.today, icon: CalendarClock,
+          tone: 'accent', link: route('admin.credits.monthly') },
+    ];
+});
+const creditTone = (c) => (c.data?.count ?? 0) === 0 ? '' : {
+    warning: 'text-brand-warning', danger: 'text-brand-danger', accent: 'text-brand-primary',
+}[c.tone];
 
 // 入力もれチェックカード。クリックで顧客一覧の該当フィルタへ遷移する。
 // customer_shop_id を明示的に渡し、顧客一覧のデフォルト「メイン店舗のみ」適用を
@@ -172,6 +193,35 @@ const utmLabel = (s) => {
                         </div>
                     </UiCard>
                 </component>
+            </div>
+        </section>
+
+        <!-- クレジットの確認（credit-23）：can_edit_credit の人だけに出す -->
+        <section v-if="creditCards.length" class="mb-8">
+            <h2 class="font-serif text-base mb-3 flex items-center gap-2">
+                <CreditCard :size="16" class="text-brand-primary" />
+                クレジットの確認
+                <span class="text-xs text-brand-text-muted font-sans">（自社・現金の分）</span>
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Link v-for="c in creditCards" :key="c.key" :href="c.link" class="block">
+                    <UiCard variant="default" class="h-full hover:border-brand-primary transition-colors cursor-pointer">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <div class="text-xs text-brand-text-muted">{{ c.title }}</div>
+                                <div class="mt-1.5 font-serif text-3xl leading-none" :class="creditTone(c)">
+                                    {{ c.data?.count ?? 0 }}<span class="text-sm text-brand-text-muted ml-1">{{ c.unit }}</span>
+                                </div>
+                                <div class="mt-2 text-xs text-brand-text-muted">
+                                    {{ c.data?.people ?? 0 }} 人・残り {{ yen(c.data?.amount) }}
+                                </div>
+                            </div>
+                            <div class="w-10 h-10 rounded-soft bg-brand-bg flex items-center justify-center shrink-0">
+                                <component :is="c.icon" :size="20" :class="creditTone(c) || 'text-brand-text-muted'" />
+                            </div>
+                        </div>
+                    </UiCard>
+                </Link>
             </div>
         </section>
 
