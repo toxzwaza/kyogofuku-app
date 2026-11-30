@@ -1,5 +1,5 @@
 <script setup>
-// 前撮り：その時刻の枠を足す・定員を変える小さい画面（権限機能で「前撮りの管理」の人だけにする予定）
+// 前撮り：その時刻の枠を足す・定員を変える・枠を消す小さい画面（権限機能で「前撮りの管理」の人だけにする予定）
 import { ref, watch } from 'vue';
 import axios from 'axios';
 import { UiDialog, UiButton } from '@/Components/UI';
@@ -16,6 +16,8 @@ const props = defineProps({
     // 成人式お支度でも使うため、差し替えられるようにしている（既定は前撮り）
     seatsRoute: { type: String, default: 'admin.photo-slots.seats.store' },
     capacityRoute: { type: String, default: 'admin.photo-slots.capacity' },
+    // その時刻の枠を消すルート（渡したときだけ「この枠を削除」を出す）
+    destroyRoute: { type: String, default: null },
     fields: { type: Object, default: () => ({ place: 'photo_studio_id', date: 'shoot_date', time: 'shoot_time' }) },
     seatLabel: { type: String, default: '枠' },
     bookedLabel: { type: String, default: '予約' },
@@ -27,11 +29,13 @@ const emit = defineEmits(['update:open', 'changed']);
 const next = ref(1);
 const saving = ref(false);
 const error = ref('');
+const confirmingDelete = ref(false);
 
 watch(() => props.open, (open) => {
     if (!open) return;
     next.value = props.capacity > 0 ? props.capacity : 1;
     error.value = '';
+    confirmingDelete.value = false;
 });
 
 const target = () => (props.numbered
@@ -80,6 +84,22 @@ const changeCapacity = async () => {
         saving.value = false;
     }
 };
+
+// その時刻の枠（定員ぶんの席すべて）を消す。予約が入っていたら消せない（サーバーでも確かめる）
+const destroyTime = async () => {
+    saving.value = true;
+    error.value = '';
+    try {
+        const res = await axios.delete(route(props.destroyRoute), { data: target() });
+        emit('changed', res.data.message);
+        close();
+    } catch (e) {
+        error.value = messageOf(e, `${props.seatLabel}を削除できませんでした。`);
+        confirmingDelete.value = false;
+    } finally {
+        saving.value = false;
+    }
+};
 </script>
 
 <template>
@@ -107,6 +127,24 @@ const changeCapacity = async () => {
 
             <div v-if="capacity > 0 && capacity < maxCapacity" class="border-t border-brand-border pt-3">
                 <UiButton variant="ghost" size="sm" :loading="saving" @click="addOne">{{ numbered ? 'この日' : 'この時刻' }}に1{{ seatLabel }}足す</UiButton>
+            </div>
+
+            <div v-if="destroyRoute && capacity > 0" class="border-t border-brand-border pt-3">
+                <template v-if="booked > 0">
+                    <UiButton variant="ghost" size="sm" disabled>この{{ seatLabel }}を削除</UiButton>
+                    <p class="mt-1 text-xs text-red-700">{{ bookedLabel }}が入っている{{ seatLabel }}は削除できません。先に{{ bookedLabel }}を解除してください。</p>
+                </template>
+                <template v-else-if="!confirmingDelete">
+                    <UiButton variant="ghost" size="sm" class="!text-brand-danger" @click="confirmingDelete = true">この{{ seatLabel }}を削除</UiButton>
+                </template>
+                <div v-else class="rounded-soft border border-red-200 bg-red-50 px-3 py-2">
+                    <p class="text-sm text-red-800">{{ numbered ? 'この日' : `${time} ` }}の{{ seatLabel }}（{{ capacity }}席）を削除します。よろしいですか？</p>
+                    <p class="mt-0.5 text-xs text-red-700">この操作は取り消せません。</p>
+                    <div class="mt-2 flex justify-end gap-2">
+                        <UiButton variant="ghost" size="sm" :disabled="saving" @click="confirmingDelete = false">やめる</UiButton>
+                        <UiButton variant="danger" size="sm" :loading="saving" @click="destroyTime">削除する</UiButton>
+                    </div>
+                </div>
             </div>
 
             <p v-if="error" class="rounded-soft bg-red-50 border border-red-200 px-3 py-2 text-red-700">{{ error }}</p>

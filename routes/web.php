@@ -217,6 +217,7 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     // 枠の管理（1枠足す・定員を変える・空き枠を消す）。権限機能で「前撮りの管理」にする予定
     Route::post('/photo-slots/seats', [AdminPhotoSlotSeatController::class, 'store'])->name('photo-slots.seats.store');
     Route::put('/photo-slots/capacity', [AdminPhotoSlotSeatController::class, 'capacity'])->name('photo-slots.capacity');
+    Route::delete('/photo-slots/time-slot', [AdminPhotoSlotSeatController::class, 'destroyTime'])->name('photo-slots.time-slot.destroy');
     Route::put('/photo-slots/bulk-update', [AdminPhotoSlotController::class, 'bulkUpdate'])->name('photo-slots.bulk-update');
     Route::put('/photo-slots/{photoSlot}', [AdminPhotoSlotController::class, 'update'])->name('photo-slots.update');
     Route::patch('/photo-slots/{photoSlot}/release-customer', [AdminPhotoSlotController::class, 'releaseCustomer'])->name('photo-slots.release-customer');
@@ -445,6 +446,7 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::delete('/customers/{customer}/contracts/{contract}', [AdminCustomerController::class, 'destroyContract'])->name('customers.contracts.destroy');
     Route::post('/customers/{customer}/photo-slots', [AdminCustomerController::class, 'storePhotoSlot'])->name('customers.photo-slots.store');
     Route::put('/customers/{customer}/photo-slots/{photoSlot}', [AdminCustomerController::class, 'updatePhotoSlot'])->name('customers.photo-slots.update');
+    Route::delete('/customers/{customer}/photo-slots/{photoSlot}', [AdminCustomerController::class, 'releasePhotoSlot'])->name('customers.photo-slots.release');
     Route::post('/customers/{customer}/photos', [AdminCustomerController::class, 'storeCustomerPhoto'])->name('customers.photos.store');
     Route::get('/customers-media-library', [AdminCustomerController::class, 'mediaLibraryImages'])->name('customers.media-library');
     Route::post('/customers/{customer}/photos/from-media', [AdminCustomerController::class, 'storeCustomerPhotoFromMedia'])->name('customers.photos.from-media');
