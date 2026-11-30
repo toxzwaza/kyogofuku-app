@@ -271,4 +271,50 @@ class CreditReceiptTest extends TestCase
         $this->assertSame(1, CreditPaymentReceipt::count());
         $this->assertSame('2026-12-01', $contract->payments()->firstOrFail()->due_month->format('Y-m-d'));
     }
+
+    public function test_lump_sum_is_allocated_from_oldest_unpaid_month(): void
+    {
+        $contract = $this->ownContract(count: 3);
+        [$dec, $jan, $feb] = $contract->payments()->get()->all();
+        $this->receipt($dec, 10000); // 12月分は一部入金（残り 20,000）
+
+        // 2月分の画面から、まとめて 45,000 円。12月の残り → 1月 → 2月の順に充てる
+        $res = $this->actingAs($this->editor)->postJson(route('admin.credits.payments.receipts.store', $feb), [
+            'received_on' => '2027-01-10', 'amount' => 45000, 'method' => 'counter', 'note' => 'まとめて', 'spread' => true,
+        ])->assertOk();
+        $this->assertStringContainsString('12月分 ¥20,000、1月分 ¥25,000', $res->json('message'));
+
+        $dec->refresh(); $jan->refresh(); $feb->refresh();
+        $this->assertTrue($dec->is_paid);
+        $this->assertSame(30000, $dec->paid_amount);
+        $this->assertSame(CreditPayment::STATUS_PARTIAL, $jan->status);
+        $this->assertSame(25000, $jan->paid_amount);
+        $this->assertSame(CreditPayment::STATUS_UNPAID, $feb->status);
+        $this->assertSame(35000, $res->json('payment.contract_remaining'));
+        $this->assertSame(3, CreditPaymentReceipt::count());
+        $this->assertSame(['まとめて'], CreditPaymentReceipt::where('received_on', '2027-01-10')->distinct()->pluck('note')->all());
+
+        // 契約の残りを超える額は断る。ちょうどなら全部支払済・完済
+        $this->actingAs($this->editor)->postJson(route('admin.credits.payments.receipts.store', $feb), [
+            'received_on' => '2027-02-10', 'amount' => 35001, 'method' => 'transfer', 'spread' => true,
+        ])->assertStatus(422)->assertJsonValidationErrors(['amount' => '契約の残り（¥35,000）']);
+        $this->actingAs($this->editor)->postJson(route('admin.credits.payments.receipts.store', $feb), [
+            'received_on' => '2027-02-10', 'amount' => 35000, 'method' => 'transfer', 'spread' => true,
+        ])->assertOk();
+        $this->assertSame(0, $contract->payments()->where('is_paid', false)->count());
+        $this->assertSame(CreditContract::STATUS_COMPLETED, $contract->fresh()->status);
+    }
+
+    public function test_lump_sum_skips_months_marked_paid_by_hand(): void
+    {
+        $contract = $this->ownContract(count: 2);
+        [$dec, $jan] = $contract->payments()->get()->all();
+        $this->actingAs($this->editor)->post(route('admin.credits.payments.paid'), ['ids' => [$dec->id], 'is_paid' => true])->assertRedirect();
+
+        $this->actingAs($this->editor)->postJson(route('admin.credits.payments.receipts.store', $dec), [
+            'received_on' => '2027-01-10', 'amount' => 30000, 'method' => 'transfer', 'spread' => true,
+        ])->assertOk();
+        $this->assertSame(0, $dec->fresh()->receipts()->count());
+        $this->assertTrue($jan->fresh()->is_paid);
+    }
 }

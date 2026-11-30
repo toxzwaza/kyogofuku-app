@@ -32,14 +32,18 @@
                 </table>
                 <p v-else class="mb-3 text-brand-text-muted">まだ入金の記録はありません。</p>
 
-                <form v-if="canEdit && payment.paid_amount < payment.amount" class="grid grid-cols-2 md:grid-cols-5 gap-2 items-end" @submit.prevent="addReceipt">
+                <form v-if="canEdit && (payment.remaining > 0 || payment.contract_remaining > 0)" class="grid grid-cols-2 md:grid-cols-5 gap-2 items-end" @submit.prevent="addReceipt">
+                    <label v-if="payment.contract_remaining > payment.remaining" class="col-span-2 md:col-span-5 flex items-center gap-2">
+                        <input v-model="receipt.spread" type="checkbox" :disabled="payment.remaining <= 0" />
+                        <span>まとめて入金：この契約の古い月の未払いから順に充てる<span class="ml-1 text-xs text-brand-text-muted">（契約の残り {{ yen(payment.contract_remaining) }}）</span></span>
+                    </label>
                     <label class="flex flex-col gap-1">
                         <span class="text-xs text-brand-text-muted">入金日</span>
                         <input v-model="receipt.received_on" type="date" required :class="inputClass" />
                     </label>
                     <label class="flex flex-col gap-1">
                         <span class="text-xs text-brand-text-muted">入金額</span>
-                        <input v-model.number="receipt.amount" type="number" min="1" :max="payment.amount - payment.paid_amount" required :class="inputClass + ' text-right'" />
+                        <input v-model.number="receipt.amount" type="number" min="1" :max="receipt.spread ? payment.contract_remaining : payment.remaining" required :class="inputClass + ' text-right'" />
                     </label>
                     <fieldset class="flex flex-col gap-1">
                         <span class="text-xs text-brand-text-muted">受け取り方</span>
@@ -71,6 +75,7 @@
                 </div>
             </section>
 
+            <p v-if="notice" class="text-brand-success">{{ notice }}</p>
             <p v-if="error" class="text-brand-danger">{{ error }}</p>
         </div>
     </UiDialog>
@@ -94,9 +99,10 @@ const payment = ref(null);
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
+const notice = ref('');
 const changed = ref(false);
 const today = () => new Date().toLocaleDateString('sv-SE');
-const receipt = reactive({ received_on: today(), amount: null, method: 'transfer', note: '' });
+const receipt = reactive({ received_on: today(), amount: null, method: 'transfer', note: '', spread: false });
 const promise = reactive({ promised_on: '', memo: '' });
 
 const inputClass = 'h-9 rounded-soft border border-brand-border-strong bg-transparent px-2 text-sm';
@@ -106,7 +112,8 @@ const statusVariant = (p) => ({ paid: 'success', partial: 'primary', unpaid: 'wa
 
 const apply = (p) => {
     payment.value = p;
-    receipt.amount = p.paid_amount < p.amount ? p.amount - p.paid_amount : null;
+    receipt.spread = p.remaining <= 0 && p.contract_remaining > 0;
+    receipt.amount = receipt.spread ? p.contract_remaining : (p.remaining > 0 ? p.remaining : null);
     promise.promised_on = p.promised_on || '';
     promise.memo = p.memo || '';
 };
@@ -128,6 +135,7 @@ const load = async () => {
 watch(() => [props.open, props.paymentId], ([open]) => {
     if (open) {
         changed.value = false;
+        notice.value = '';
         receipt.received_on = today();
         receipt.note = '';
         load();
@@ -137,9 +145,11 @@ watch(() => [props.open, props.paymentId], ([open]) => {
 const send = async (fn) => {
     saving.value = true;
     error.value = '';
+    notice.value = '';
     try {
         const { data } = await fn();
         apply(data.payment);
+        notice.value = data.message || '';
         changed.value = true;
     } catch (e) {
         const errs = e.response?.data?.errors;

@@ -311,20 +311,42 @@ class CreditController extends Controller
         return response()->json($this->paymentDetailRow($creditPayment));
     }
 
-    /** 入金を記録する（一部入金も可。合計が予定額に届いたら支払済） */
+    /**
+     * 入金を記録する（一部入金も可。合計が予定額に届いたら支払済）。
+     * spread が付いていれば、まとめて入金として、この契約の古い月の未払いから順に充てる。
+     */
     public function storeReceipt(Request $request, CreditPayment $creditPayment)
     {
         $this->ensureCanEdit($request);
 
-        $max = max(0, (int) $creditPayment->amount - (int) $creditPayment->paid_amount);
+        $spread = $request->boolean('spread');
+        $contract = $creditPayment->contract;
+        $max = $spread
+            ? $contract->remainingTotal()
+            : max(0, (int) $creditPayment->amount - (int) $creditPayment->paid_amount);
         $validated = $request->validate([
             'received_on' => 'required|date',
             'amount' => 'required|integer|min:1|max:'.$max,
             'method' => 'required|in:'.implode(',', array_keys(CreditPaymentReceipt::METHOD_LABELS)),
             'note' => 'nullable|string|max:255',
         ], [
-            'amount.max' => $max > 0 ? '入金額は残り（¥'.number_format($max).'）までにしてください。' : 'この回は入金済みです。',
+            'amount.max' => $max <= 0
+                ? ($spread ? 'この契約に未払いの回はありません。' : 'この回は入金済みです。')
+                : ($spread ? '入金額は契約の残り（¥'.number_format($max).'）までにしてください。' : '入金額は残り（¥'.number_format($max).'）までにしてください。'),
         ]);
+
+        if ($spread) {
+            $done = $contract->allocateReceipt(
+                $validated['received_on'],
+                (int) $validated['amount'],
+                $validated['method'],
+                $validated['note'] ?? null,
+                $request->user(),
+            );
+            $parts = collect($done)->map(fn ($d) => $d['payment']->due_month->format('n').'月分 ¥'.number_format($d['amount']))->implode('、');
+
+            return $this->paymentResponse($request, $creditPayment->refresh(), '古い月から順に充てました（'.$parts.'）。');
+        }
 
         $creditPayment->recordReceipt(
             $validated['received_on'],
@@ -374,6 +396,7 @@ class CreditController extends Controller
             'receipts' => $p->receipts->map->toRow()->values(),
             'memo_updated_at' => $p->memo_updated_at?->format('Y-m-d H:i'),
             'memo_updater' => $p->memoUpdater?->name,
+            'contract_remaining' => $p->contract ? $p->contract->remainingTotal() : 0,
         ] + $p->payState();
     }
 
