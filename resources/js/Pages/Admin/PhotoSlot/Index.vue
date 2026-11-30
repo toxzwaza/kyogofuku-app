@@ -34,7 +34,7 @@
           </button>
           <ActionButton
             variant="create"
-            label="枠をまとめて作る"
+            label="枠を作る"
             :href="route('admin.photo-slots.create')"
           />
         </div>
@@ -491,7 +491,6 @@
                                   枠の数
                                 </button>
                                 <button
-                                  v-else
                                   @click="confirmDelete(slot)"
                                   class="p-1.5 rounded-soft-sm hover:bg-akane-100 text-akane-600"
                                   title="前撮り枠を削除"
@@ -797,26 +796,56 @@
               </div>
               <h3 class="text-lg font-bold text-brand-text">前撮り枠を削除</h3>
             </div>
-            <p class="text-sm text-brand-text-muted mb-2">
-              この前撮り枠を削除してもよろしいですか？
-            </p>
-            <p class="text-xs text-red-600 mb-6">
-              ※ この操作は取り消せません。
-            </p>
-            <div class="flex justify-end space-x-3">
-              <button
-                @click="showDeleteModal = false"
-                class="px-4 py-2 border border-brand-border rounded-md text-sm font-medium text-brand-text hover:bg-brand-surface-2"
-              >
-                キャンセル
-              </button>
-              <button
-                @click="deletePhotoSlot"
-                class="px-4 py-2 bg-red-600 text-white rounded-md text-sm font-medium hover:bg-red-700"
-              >
-                削除する
-              </button>
+            <div v-if="selectedSlot" class="mb-3 rounded-soft bg-brand-surface-2 px-3 py-2 text-sm">
+              <div class="font-semibold">{{ selectedSlot.studio?.name || '会場未定' }}</div>
+              <div class="tabular-nums">
+                <template v-if="selectedSlot.shoot_date">{{ formatDateJaWithWeekday(String(selectedSlot.shoot_date).substring(0, 10)) }} {{ formatTime(selectedSlot.shoot_time) }}</template>
+                <template v-else>日時未定</template>
+              </div>
+              <div v-if="selectedSlot.customer" class="mt-1 text-xs">予約：{{ selectedSlot.customer.name }} さん</div>
             </div>
+            <template v-if="selectedSlot?.customer">
+              <p class="text-sm text-red-700 mb-6">
+                予約が入っている枠は削除できません。先に予約を解除してください。
+              </p>
+              <div class="flex justify-end space-x-3">
+                <button
+                  @click="showDeleteModal = false"
+                  class="px-4 py-2 border border-brand-border rounded-md text-sm font-medium text-brand-text hover:bg-brand-surface-2"
+                >
+                  閉じる
+                </button>
+                <button
+                  @click="showDeleteModal = false; confirmRelease(selectedSlot)"
+                  class="px-4 py-2 bg-orange-500 text-white rounded-md text-sm font-medium hover:bg-orange-600"
+                >
+                  予約を解除する
+                </button>
+              </div>
+            </template>
+            <template v-else>
+              <p class="text-sm text-brand-text-muted mb-2">
+                この前撮り枠（1席）を削除してもよろしいですか？
+              </p>
+              <p class="text-xs text-red-600 mb-6">
+                ※ この操作は取り消せません。
+              </p>
+              <p v-if="deleteError" class="mb-4 rounded-soft bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{{ deleteError }}</p>
+              <div class="flex justify-end space-x-3">
+                <button
+                  @click="showDeleteModal = false"
+                  class="px-4 py-2 border border-brand-border rounded-md text-sm font-medium text-brand-text hover:bg-brand-surface-2"
+                >
+                  キャンセル
+                </button>
+                <button
+                  @click="deletePhotoSlot"
+                  class="px-4 py-2 bg-red-600 text-white rounded-md text-sm font-medium hover:bg-red-700"
+                >
+                  削除する
+                </button>
+              </div>
+            </template>
           </div>
         </div>
       </div>
@@ -1077,6 +1106,7 @@
       :capacity="seatManage.capacity"
       :booked="seatManage.booked"
       :max-capacity="maxCapacity"
+      destroy-route="admin.photo-slots.time-slot.destroy"
       @changed="afterChange"
     />
   </AdminLayout>
@@ -1650,12 +1680,15 @@ const updatePhotoSlot = () => {
 };
 
 // 削除確認
+// 予約の入っている枠は消せない（確認の画面で「先に予約を解除してください」と出す）
+const deleteError = ref("");
 const confirmDelete = (slot) => {
   selectedSlot.value = slot;
+  deleteError.value = "";
   showDeleteModal.value = true;
 };
 
-// 前撮り枠を削除
+// 前撮り枠（空きの席1つ）を削除
 const deletePhotoSlot = () => {
   if (!selectedSlot.value) return;
 
@@ -1664,6 +1697,9 @@ const deletePhotoSlot = () => {
     onSuccess: () => {
       showDeleteModal.value = false;
       selectedSlot.value = null;
+    },
+    onError: (errs) => {
+      deleteError.value = Object.values(errs || {}).flat().join(" ") || "削除できませんでした。";
     },
   });
 };
