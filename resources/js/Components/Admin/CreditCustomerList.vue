@@ -5,7 +5,7 @@
             <thead>
                 <tr class="bg-brand-surface-2 text-xs text-brand-text-muted">
                     <th class="w-8 border-b border-brand-border"></th>
-                    <th class="text-left px-3 py-2 border-b border-brand-border">お客様</th>
+                    <th class="text-left px-3 py-2 border-b border-brand-border min-w-[160px]">お客様</th>
                     <th class="text-left px-3 py-2 border-b border-brand-border w-[200px]">信販会社</th>
                     <th class="text-left px-3 py-2 border-b border-brand-border w-[120px] hidden md:table-cell">契約日</th>
                     <th class="text-left px-3 py-2 border-b border-brand-border hidden md:table-cell">商品</th>
@@ -33,7 +33,7 @@
                             <div class="text-xs text-brand-text-muted">{{ g.customer.shop || '店舗未設定' }}</div>
                         </td>
                         <td class="px-3 py-2 border-t border-brand-border">
-                            <span class="text-xs line-clamp-2" :title="g.companies.join('・')">{{ g.companies.join('・') }}</span>
+                            <span class="text-xs inline-flex flex-wrap gap-x-2" :title="g.companies.join('・')"><CreditCompanyMark v-for="name in g.companies" :key="name" :name="name" /></span>
                             <UiBadge v-if="g.needs_check" size="sm" variant="warning" class="ml-1">要確認</UiBadge>
                             <UiBadge v-if="g.provisional_count" size="sm" variant="danger" class="ml-1">仮登録{{ g.provisional_count > 1 ? ` ${g.provisional_count}` : '' }}</UiBadge>
                         </td>
@@ -62,7 +62,7 @@
                             <td></td>
                             <td class="pl-8 pr-3 py-1.5 border-t border-dashed border-brand-border"></td>
                             <td class="px-3 py-1.5 border-t border-dashed border-brand-border">
-                                <span>{{ r.company || '（未定）' }}</span>
+                                <CreditCompanyMark :name="r.company" />
                                 <UiBadge v-if="r.needs_check" size="sm" variant="warning" class="ml-1">要確認</UiBadge>
                                 <UiBadge v-if="r.is_provisional" size="sm" variant="danger" class="ml-1" :title="r.provisional_note || ''">仮登録</UiBadge>
                             </td>
@@ -92,6 +92,7 @@
 import { Link } from '@inertiajs/vue3';
 import { ChevronRight } from 'lucide-vue-next';
 import { UiBadge, UiButton } from '@/Components/UI';
+import CreditCompanyMark from '@/Components/Admin/CreditCompanyMark.vue';
 
 defineProps({
     groups: { type: Array, required: true },
