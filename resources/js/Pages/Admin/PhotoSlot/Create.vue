@@ -1,10 +1,10 @@
 <template>
-    <Head title="前撮り枠をまとめて作る" />
+    <Head title="前撮り枠を作る" />
 
-    <AdminLayout :breadcrumb="[{ label: '前撮り' }, { label: '前撮り一覧', href: route('admin.photo-slots.index') }, { label: '枠をまとめて作る' }]">
+    <AdminLayout :breadcrumb="[{ label: '前撮り' }, { label: '前撮り一覧', href: route('admin.photo-slots.index') }, { label: '枠を作る' }]">
         <UiPageHeader
-            title="前撮り枠をまとめて作る"
-            description="スタジオと期間を選んでプレビューし、日ごとに直してから登録します。時刻はスタジオの営業時間から30分ごとに作ります。もうある枠は作りません。"
+            title="前撮り枠を作る"
+            description="スタジオと日付（または期間）を選んでプレビューし、直してから登録します。時刻はスタジオの営業時間から30分ごとに作ります。もうある枠は作りません。"
         >
             <template #actions>
                 <UiButton variant="ghost" :href="route('admin.photo-slots.index')">前撮り一覧に戻る</UiButton>
@@ -14,6 +14,14 @@
         <div class="space-y-6">
             <!-- 1. 条件 -->
             <UiCard padding="md">
+                <!-- 作り方：1日だけ（ふだん）／期間でまとめて -->
+                <div class="mb-5 inline-flex rounded-lg border border-brand-border p-0.5 bg-brand-surface-2" role="tablist" aria-label="作り方">
+                    <button v-for="m in MODES" :key="m.value" type="button" role="tab"
+                        :aria-selected="mode === m.value"
+                        class="px-4 py-1.5 rounded-md text-sm font-medium transition-colors"
+                        :class="mode === m.value ? 'bg-brand-surface text-brand-primary shadow-sm' : 'text-brand-text-muted hover:text-brand-text'"
+                        @click="setMode(m.value)">{{ m.label }}</button>
+                </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div class="space-y-4">
                         <UiFormField label="スタジオ" required :error="errors.photo_studio_id">
@@ -36,7 +44,17 @@
                             選べるスタジオがありません。<Link :href="route('admin.photo-studios.index')" class="underline">スタジオのマスタ</Link>を確認してください。
                         </p>
                     </div>
-                    <div class="space-y-4">
+                    <div v-if="mode === 'single'" class="space-y-4">
+                        <UiFormField label="日付" required :error="errors.start_date || errors.end_date">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <UiInput v-model="singleDate" type="date" size="sm" class="w-40" :min="todayYmd" />
+                                <UiButton size="sm" variant="ghost" @click="shiftSingle(-1)">前の日</UiButton>
+                                <UiButton size="sm" variant="ghost" @click="shiftSingle(1)">次の日</UiButton>
+                            </div>
+                        </UiFormField>
+                        <p class="text-xs text-brand-text-muted">選んだ1日の枠を作ります。何日分もまとめて作るときは「期間でまとめて作る」に切り替えてください。</p>
+                    </div>
+                    <div v-else class="space-y-4">
                         <UiFormField label="期間" required :hint="`最大${maxDays}日`" :error="errors.start_date || errors.end_date">
                             <div class="flex flex-wrap items-center gap-2">
                                 <UiInput v-model="cond.start_date" type="date" size="sm" class="w-40" />
@@ -80,17 +98,17 @@
                     <div>
                         <h3 class="text-sm font-semibold">作る枠（{{ studioName }}）</h3>
                         <p class="text-xs text-brand-text-muted">
-                            チェックを外した日は作りません。時刻をクリックすると定員を変えたり外したりできます。灰色の時刻はもうある枠です。
+                            <template v-if="mode === 'range'">チェックを外した日は作りません。</template>時刻をクリックすると定員を変えたり外したりできます。灰色の時刻はもうある枠です。
                         </p>
                     </div>
-                    <div class="flex items-center gap-2 text-sm">
+                    <div v-if="mode === 'range'" class="flex items-center gap-2 text-sm">
                         <UiButton size="sm" variant="ghost" @click="setAll(true)">全部の日を選ぶ</UiButton>
                         <UiButton size="sm" variant="ghost" @click="setAll(false)">全部外す</UiButton>
                     </div>
                 </div>
 
-                <!-- 全部の日にかける -->
-                <div class="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-brand-border bg-brand-surface-2 px-3 py-2 text-sm">
+                <!-- 全部の日にかける（期間のときだけ） -->
+                <div v-if="mode === 'range'" class="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-brand-border bg-brand-surface-2 px-3 py-2 text-sm">
                     <span class="text-xs font-medium text-brand-text-muted">選んだ日すべてに：</span>
                     <div class="w-28"><UiSelect v-model="bulkOp.time" :options="allTimes" size="sm" /></div>
                     <span>を</span>
@@ -167,7 +185,7 @@
                 </UiAlert>
 
                 <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
-                    <span class="text-sm">{{ selectedRows.length }}日分・{{ totalTimes }}枠・<span class="font-semibold">{{ totalSeats }}席</span>を作ります</span>
+                    <span class="text-sm"><template v-if="mode === 'range'">{{ selectedRows.length }}日分・</template>{{ totalTimes }}枠・<span class="font-semibold">{{ totalSeats }}席</span>を作ります</span>
                     <UiButton variant="primary" :loading="saving"
                         :disabled="stale || !selectedRows.length || totalSeats > maxSeats" @click="submit">
                         <Plus :size="16" class="mr-1" />登録する
@@ -202,14 +220,55 @@ const monthRange = (offset) => {
     return [ymd(new Date(now.getFullYear(), now.getMonth() + offset, 1)), ymd(new Date(now.getFullYear(), now.getMonth() + offset + 1, 0))];
 };
 const [nextStart, nextEnd] = monthRange(1);
+const todayYmd = ymd(new Date());
+
+// 作り方：ふだんは1日だけ。期間でまとめて作るときは切り替える（選んだ作り方はブラウザに覚える）
+const MODES = [
+    { value: 'single', label: '1日だけ作る' },
+    { value: 'range', label: '期間でまとめて作る' },
+];
+const MODE_KEY = 'photoSlotCreateMode';
+const readMode = () => {
+    try { return window.localStorage.getItem(MODE_KEY) === 'range' ? 'range' : 'single'; } catch { return 'single'; }
+};
+const mode = ref(readMode());
+const singleDate = ref(todayYmd);
+const rangeCond = { start_date: nextStart, end_date: nextEnd, exclude_weekdays: [], exclude_dates: [] };
 const firstStudio = props.studios.find((s) => s.id === props.initialStudioId) || (props.studios.length === 1 ? props.studios[0] : null);
 const cond = reactive({
     photo_studio_id: firstStudio ? firstStudio.id : '',
-    start_date: nextStart,
-    end_date: nextEnd,
+    start_date: mode.value === 'single' ? todayYmd : nextStart,
+    end_date: mode.value === 'single' ? todayYmd : nextEnd,
     exclude_weekdays: [],
     exclude_dates: [],
 });
+// 1日だけ：期間を「その日〜その日」にして、除外は使わない（サーバーの処理は期間と同じ）
+watch(singleDate, (d) => {
+    if (mode.value !== 'single') return;
+    cond.start_date = d;
+    cond.end_date = d;
+});
+const shiftSingle = (days) => {
+    const dt = new Date(`${singleDate.value || todayYmd}T00:00:00`);
+    dt.setDate(dt.getDate() + days);
+    const next = ymd(dt);
+    singleDate.value = next < todayYmd ? todayYmd : next;
+};
+const setMode = (m) => {
+    if (mode.value === m) return;
+    if (m === 'single') {
+        // 期間の条件を取っておき、1日に戻す
+        Object.assign(rangeCond, { start_date: cond.start_date, end_date: cond.end_date, exclude_weekdays: [...cond.exclude_weekdays], exclude_dates: [...cond.exclude_dates] });
+        Object.assign(cond, { start_date: singleDate.value, end_date: singleDate.value, exclude_weekdays: [], exclude_dates: [] });
+    } else {
+        Object.assign(cond, { start_date: rangeCond.start_date, end_date: rangeCond.end_date, exclude_weekdays: [...rangeCond.exclude_weekdays], exclude_dates: [...rangeCond.exclude_dates] });
+    }
+    mode.value = m;
+    preview.value = null;
+    rows.value = [];
+    errors.value = {};
+    try { window.localStorage.setItem(MODE_KEY, m); } catch { /* 覚えられなくても動く */ }
+};
 const excludeInput = ref('');
 const setMonth = (offset) => {
     const [s, e] = monthRange(offset);
@@ -251,12 +310,15 @@ const flatErrors = (errs) => {
     return out;
 };
 
+let previewSeq = 0; // 続けて条件を変えたとき、古い結果で上書きしない
 const runPreview = async () => {
+    const seq = ++previewSeq;
     previewing.value = true;
     errors.value = {};
     closeChip();
     try {
         const { data } = await axios.post(route('admin.photo-slots.bulk.preview'), cond);
+        if (seq !== previewSeq) return;
         defaultCapacity.value = data.default_capacity || 1;
         studioName.value = studio.value?.name || '';
         rows.value = data.days.map((d) => {
@@ -271,9 +333,10 @@ const runPreview = async () => {
         preview.value = data;
         stale.value = false;
     } catch (e) {
+        if (seq !== previewSeq) return;
         errors.value = flatErrors(e.response?.data?.errors) || { photo_studio_id: e.response?.data?.message || 'プレビューに失敗しました。' };
     } finally {
-        previewing.value = false;
+        if (seq === previewSeq) previewing.value = false;
     }
 };
 
@@ -321,6 +384,11 @@ const openChip = (row, time) => {
 };
 const closeChip = () => { editing.date = null; editing.time = null; };
 
+// 1日だけのときは、スタジオと日付がそろったらすぐプレビューする（ボタンを押さなくてよい）。runPreview が使う closeChip などより後に置く（immediate のため）
+watch(() => [mode.value, cond.photo_studio_id, cond.start_date], () => {
+    if (mode.value === 'single' && canPreview.value) runPreview();
+}, { immediate: true });
+
 const setAll = (value) => rows.value.forEach((r) => {
     if (selectable(r)) r.checked = value && r.slots.length > 0;
 });
@@ -359,7 +427,10 @@ const chipClass = (on, kind = 'include') => [
 
 // ---- 保存 ----
 const submit = () => {
-    if (!confirm(`${studioName.value} に ${selectedRows.value.length}日分・${totalTimes.value}枠（${totalSeats.value}席）を登録します。よろしいですか？`)) return;
+    const what = mode.value === 'single' && selectedRows.value.length === 1
+        ? `${formatDay(selectedRows.value[0].date)} に ${totalTimes.value}枠`
+        : `${selectedRows.value.length}日分・${totalTimes.value}枠`;
+    if (!confirm(`${studioName.value} に ${what}（${totalSeats.value}席）を登録します。よろしいですか？`)) return;
     saving.value = true;
     router.post(route('admin.photo-slots.bulk.store'), {
         ...cond,

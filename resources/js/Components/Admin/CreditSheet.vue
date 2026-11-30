@@ -41,7 +41,7 @@
                                         >{{ g.customer.name }}</Link>
                                         <span v-if="g.customer.guardian_name" class="ml-1 text-brand-text-muted">（保護者：{{ g.customer.guardian_name }}）</span>
                                         <div class="text-brand-text-muted truncate max-w-[200px]">
-                                            <span v-if="g.provisional_count" class="mr-1 rounded px-1 text-[10px] font-semibold bg-akane-100 text-akane-800 dark:bg-akane-900 dark:text-akane-100">仮登録</span>契約 {{ g.contract_count }} 件・{{ g.companies.join('・') }}
+                                            <span v-if="g.provisional_count" class="mr-1 rounded px-1 text-[10px] font-semibold bg-akane-100 text-akane-800 dark:bg-akane-900 dark:text-akane-100">仮登録</span><template v-for="name in g.companies" :key="name"><CreditCompanyMark :name="name" class="mr-1.5" /></template>・{{ g.contract_count }} 件
                                         </div>
                                     </div>
                                 </div>
@@ -67,7 +67,7 @@
                             <tr v-for="r in g.contracts" :key="r.id" class="group/row">
                                 <td class="sticky left-0 z-10 bg-brand-surface group-hover/row:bg-brand-surface-2 pl-7 pr-3 py-1 border-r border-brand-border border-t border-dashed">
                                     <Link :href="route('admin.credits.edit', r.id)" class="block text-brand-text-muted hover:underline truncate max-w-[190px]">
-                                        <span v-if="r.is_provisional" class="mr-1 rounded px-1 text-[10px] font-semibold bg-akane-100 text-akane-800 dark:bg-akane-900 dark:text-akane-100" :title="r.provisional_note || ''">仮登録</span>{{ r.company || '（未定）' }}<template v-if="r.item_name">・{{ r.item_name }}</template>
+                                        <span v-if="r.is_provisional" class="mr-1 rounded px-1 text-[10px] font-semibold bg-akane-100 text-akane-800 dark:bg-akane-900 dark:text-akane-100" :title="r.provisional_note || ''">仮登録</span><CreditCompanyMark :name="r.company" /><template v-if="r.item_name">・{{ r.item_name }}</template>
                                         <span v-if="r.status !== 'active'">（{{ r.status_label }}）</span>
                                     </Link>
                                 </td>
@@ -112,6 +112,7 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
 import { Check, ChevronRight } from 'lucide-vue-next';
+import CreditCompanyMark from '@/Components/Admin/CreditCompanyMark.vue';
 
 const props = defineProps({
     groups: { type: Array, required: true },
@@ -132,7 +133,9 @@ const cellClass = (r, m) => {
     const c = r.cells[m];
     if (!c) return '';
     if (looksPaid(r, m)) return 'bg-green-50 text-brand-text-muted';
-    if (m < props.thisMonth) return 'bg-red-100 text-red-800 font-semibold';
+    // 支払予定日（繰越メモ）の前なら遅れにしない。is_late はサーバーで計算（credit-19）
+    if (c.is_late === false && c.promised_on) return 'bg-amber-100 font-semibold';
+    if (m < props.thisMonth || c.is_late) return 'bg-red-100 text-red-800 font-semibold';
     if (m === props.thisMonth && r.needs_check) return 'bg-amber-100 font-semibold';
     return '';
 };

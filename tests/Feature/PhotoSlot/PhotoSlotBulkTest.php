@@ -143,4 +143,55 @@ class PhotoSlotBulkTest extends TestCase
                 ->has('studios', 1)
                 ->where('studios.0.name', '岡山スタジオ'));
     }
+
+    /**
+     * 「枠を作る」の「1日だけ作る」：期間を「その日〜その日」にして送る（前撮り機能作成-10）。岡山・福井とも同じ
+     *
+     * @dataProvider groupProvider
+     */
+    public function test_1日だけ作るときは_その日の枠だけを作る(string $group): void
+    {
+        $studio = $this->studio;
+        $user = $this->user;
+        if ($group === 'fukui') {
+            $shop = Shop::create(['name' => '福井店', 'group_key' => 'fukui', 'is_active' => true]);
+            $user = User::factory()->create();
+            $user->shops()->attach($shop->id);
+            $studio = PhotoStudio::create([
+                'name' => '詩仙堂', 'shop_group' => 'fukui', 'is_active' => true,
+                'default_start_time' => '09:00', 'default_end_time' => '12:00', 'default_capacity' => 1,
+            ]);
+        }
+        $single = ['photo_studio_id' => $studio->id, 'start_date' => '2026-11-20', 'end_date' => '2026-11-20', 'exclude_weekdays' => [], 'exclude_dates' => []];
+
+        $days = $this->actingAs($user)
+            ->postJson(route('admin.photo-slots.bulk.preview'), $single)
+            ->assertOk()
+            ->json('days');
+        $this->assertCount(1, $days);
+        $this->assertSame('2026-11-20', $days[0]['date']);
+        $this->assertSame('create', $days[0]['status']);
+
+        $this->actingAs($user)
+            ->post(route('admin.photo-slots.bulk.store'), $single + [
+                'days' => [['date' => '2026-11-20', 'slots' => [['time' => '10:00', 'capacity' => 2], ['time' => '10:30', 'capacity' => 1]]]],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.photo-slots.index'));
+
+        $this->assertSame(3, PhotoSlot::where('photo_studio_id', $studio->id)->count());
+        $this->assertSame(['2026-11-20'], PhotoSlot::where('photo_studio_id', $studio->id)->get()->map(fn ($s) => Carbon::parse($s->shoot_date)->toDateString())->unique()->values()->all());
+
+        // 1日だけのとき、ほかの日を混ぜて送っても作らない
+        $this->actingAs($user)
+            ->post(route('admin.photo-slots.bulk.store'), $single + [
+                'days' => [['date' => '2026-11-21', 'slots' => [['time' => '10:00', 'capacity' => 1]]]],
+            ])
+            ->assertSessionHasErrors('days');
+    }
+
+    public static function groupProvider(): array
+    {
+        return [['okayama'], ['fukui']];
+    }
 }
