@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CareSuggestion;
+use App\Models\CreditContract;
+use App\Models\CreditPayment;
 use App\Models\Customer;
 use App\Models\EventReservation;
 use App\Models\PhotoType;
@@ -140,6 +142,43 @@ class OverviewController extends Controller
             'user_shop_ids' => array_values($userShopIds),
             'recent_reservations' => $recent,
             'utm_dist'      => $utmDist,      // 直近30日の流入経路別予約者数（キャンセル除く）
+            // クレジットの確認（can_edit_credit の人だけ。ほかの人には null）
+            'credit_alerts' => $currentUser?->canEditCredit() ? self::creditAlerts($today) : null,
         ]);
+    }
+
+    /**
+     * ダッシュボードのクレジットのカード（credit-23）
+     *
+     * 自社・現金（needs_check の会社）の解約していない契約だけを数える。
+     * 店舗では絞らない（クレジットの画面と同じく、全店の分を事務がまとめて見るため）。
+     *  - month：今月の分で、まだ払われていない回
+     *  - late ：遅れの回（支払予定日があれば予定日を過ぎたもの、なければ月が過ぎたもの）
+     *  - today：今日が支払予定日で、まだ払われていない回
+     */
+    public static function creditAlerts(Carbon $today): array
+    {
+        $base = fn () => CreditPayment::query()
+            ->where('is_paid', false)
+            ->whereHas('contract', fn ($c) => $c
+                ->where('status', '!=', CreditContract::STATUS_CANCELLED)
+                ->whereHas('company', fn ($co) => $co->where('needs_check', true)));
+
+        $sum = function ($q) {
+            $rows = $q->with('contract:id,customer_id')->get(['id', 'credit_contract_id', 'amount', 'paid_amount', 'is_paid']);
+
+            return [
+                'count' => $rows->count(),
+                'people' => $rows->pluck('contract.customer_id')->unique()->count(),
+                'amount' => (int) $rows->sum(fn ($p) => $p->remaining),
+            ];
+        };
+
+        return [
+            'month' => $sum($base()->whereDate('due_month', $today->copy()->startOfMonth()->toDateString())),
+            'late' => $sum($base()->late($today)),
+            'today' => $sum($base()->whereDate('promised_on', $today->toDateString())),
+            'month_label' => $today->format('Y-m'),
+        ];
     }
 }
