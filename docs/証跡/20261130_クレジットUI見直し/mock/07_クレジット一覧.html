@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>案：クレジット一覧</title><link rel="stylesheet" href="mock.css">
+<style>
+  .s th, .s td { border-left: 1px solid var(--border); padding: 6px 8px; font-size: 12.5px; }
+  .s th:first-child, .s td:first-child { border-left: none; }
+  .s th { text-align: right; }
+  .s th.l { text-align: left; }
+  .paid { background: var(--ok-bg); color: var(--muted); }
+  .late { background: var(--danger-bg); color: var(--danger); font-weight: 600; }
+  .due { background: var(--warn-bg); font-weight: 600; }
+  .prom { background: var(--promise-bg); color: var(--promise); font-weight: 600; }
+  .sub td { border-top: 1px dashed var(--border); background: #fcfbf7; }
+  .filters { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; align-items: end; }
+</style></head>
+<body><div class="page">
+  <div class="crumb">クレジット ＞ クレジット一覧</div>
+  <div class="row between">
+    <div><h1>クレジット一覧</h1><p class="desc">お客様ごとの契約と残額。</p></div>
+    <div class="row"><span class="btn">今月の支払確認</span><span class="btn primary">＋ 契約を登録</span></div>
+  </div>
+
+  <div class="filters">
+    <div class="field"><label>お客様名・かな・電話</label><div class="input ph">例：見本</div></div>
+    <div class="field"><label>状態</label><div class="input">支払中 ▾</div></div>
+    <div class="field"><label>支払方法</label><div class="input">すべて ▾</div></div>
+    <span class="btn primary">検索</span>
+  </div>
+  <div class="small" style="margin:6px 0 12px"><span class="btn link sm">＋ 詳しい条件（担当・店舗・遅れだけ・仮登録だけ）</span></div>
+
+  <div class="row between" style="margin-bottom:8px">
+    <div class="row"><span class="btn primary sm">支払状況（表）</span><span class="btn sm">契約リスト</span><span class="btn icon sm">‹</span><span class="small">2026年6月〜2027年5月</span><span class="btn icon sm">›</span></div>
+    <span class="small muted">お客様 5人（契約 7件）</span>
+  </div>
+
+  <div class="card" style="overflow:hidden">
+    <table class="s">
+      <thead><tr><th class="l" style="width:230px">お客様／支払方法</th><th>残額</th><th>8月</th><th>9月</th><th>10月</th><th style="background:#fff4cc">11月</th><th>12月</th><th>1月</th><th>2月</th></tr></thead>
+      <tbody>
+        <tr><td><b>› 見本 一郎</b><div class="small muted"><span class="co co-genkin">現金</span>・1件</div></td><td class="num b">¥200,000</td><td class="num late">20,000</td><td class="num late">20,000</td><td class="num late">20,000</td><td class="num due">20,000</td><td class="num">20,000</td><td class="num">20,000</td><td class="num">20,000</td></tr>
+        <tr><td><b>⌄ 見本 花子</b><div class="small muted"><span class="co co-jisha">自社</span> <span class="co co-jaccs">JACCS</span>・3件</div></td><td class="num b">¥610,000</td><td class="num paid">50,000 ✓</td><td class="num paid">50,000 ✓</td><td class="num late">残15,000</td><td class="num due">60,000</td><td class="num">110,000</td><td class="num">60,000</td><td class="num">60,000</td></tr>
+        <tr class="sub"><td style="padding-left:22px"><span class="co co-jisha">自社</span>・振袖</td><td class="num">¥235,000</td><td class="num paid">30,000 ✓</td><td class="num paid">30,000 ✓</td><td class="num late">残15,000 ✎</td><td class="num due">30,000</td><td class="num">賞 80,000</td><td class="num">30,000</td><td class="num">30,000</td></tr>
+        <tr class="sub"><td style="padding-left:22px"><span class="co co-jisha">自社</span>・帯</td><td class="num">¥30,000</td><td class="num"></td><td class="num"></td><td class="num paid">10,000 ✓</td><td class="num paid">10,000 ✓</td><td class="num">10,000</td><td class="num">10,000</td><td class="num">10,000</td></tr>
+        <tr class="sub"><td style="padding-left:22px"><span class="co co-jaccs">JACCS</span>・訪問着</td><td class="num">¥345,000</td><td class="num paid">20,000 ✓</td><td class="num paid">20,000 ✓</td><td class="num paid">20,000 ✓</td><td class="num">20,000</td><td class="num">20,000</td><td class="num">20,000</td><td class="num">20,000</td></tr>
+        <tr><td><b>› 試験 さくら</b><div class="small muted"><span class="co co-jisha">自社</span>・1件</div></td><td class="num b">¥90,000</td><td class="num paid">10,000 ✓</td><td class="num paid">10,000 ✓</td><td class="num prom">10,000 約</td><td class="num due">10,000</td><td class="num">10,000</td><td class="num">10,000</td><td class="num">10,000</td></tr>
+        <tr><td><b>› 見本 次郎</b><div class="small muted"><span class="co co-cedyna">セディナ</span>・1件</div></td><td class="num b">¥168,000</td><td class="num paid">21,000 ✓</td><td class="num paid">21,000 ✓</td><td class="num paid">21,000 ✓</td><td class="num">21,000</td><td class="num">21,000</td><td class="num">21,000</td><td class="num">21,000</td></tr>
+        <tr><td><b>› 見本 美咲</b><div class="small muted"><span class="co co-ncredit">Nクレジット</span>・1件</div></td><td class="num b">¥120,000</td><td class="num"></td><td class="num paid">15,000 ✓</td><td class="num paid">15,000 ✓</td><td class="num">15,000</td><td class="num">15,000</td><td class="num">15,000</td><td class="num">15,000</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">色の意味は今と同じ（緑＝済・黄＝今月未確認・赤＝遅れ）＋ 青＝約束の日の前。支払方法の色は名前の前の小さな印だけに使う（仮の色）</p>
+  <div class="note-box" style="margin-top:10px"><b>変わるところ</b>：① 支払方法に色の印（credit-9）　② 絞り込みは「名前・状態・支払方法」だけを常に出し、ほかは「詳しい条件」にたたむ（「遅れだけ」を足す）
+  ③ 一部入金の残り・約束・メモ・ボーナス月の印を表にも出す（credit-19/21/24）　④ 表の見方の説明（凡例）は1行に短く</div>
+</div></body></html>

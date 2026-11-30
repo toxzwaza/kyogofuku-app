@@ -1112,7 +1112,7 @@
 
                     <!-- クレジットタブ（旧：Dropbox の支払一覧表） -->
                     <template #credit>
-                        <CustomerCreditPanel :customer-id="customer.id" />
+                        <CustomerCreditPanel :customer-id="customer.id" :customer-name="customer.name" />
                     </template>
 
                     <!-- ポイント・ギフトタブ -->
@@ -2306,7 +2306,33 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="flex justify-end space-x-3 mt-6 pt-4 border-t border-brand-border">
+                        <!-- 前撮りの登録を解除（確認してから） -->
+                        <div v-if="confirmingPhotoSlotRelease" class="mt-6 rounded-lg border border-orange-200 bg-orange-50 p-4">
+                            <p class="text-sm font-semibold text-orange-900">前撮りの登録を解除しますか？</p>
+                            <p class="mt-1 text-sm text-orange-900">
+                                <template v-if="editingPhotoSlot && !editingPhotoSlot.details_undecided">
+                                    {{ editingPhotoSlot.studio?.name }} {{ formatDateJa(editingPhotoSlot.shoot_date) }} {{ formatTime(editingPhotoSlot.shoot_time) }} の枠は空きに戻ります。
+                                </template>
+                                <template v-else>詳細未決定の登録を消します。</template>
+                                {{ customer.name }} さんは「前撮り未登録」に戻り、Google カレンダーの予定も消えます。
+                            </p>
+                            <p v-if="photoSlotReleaseError" class="mt-2 text-sm text-red-700">{{ photoSlotReleaseError }}</p>
+                            <div class="mt-3 flex justify-end gap-2">
+                                <button type="button" :disabled="releasingPhotoSlot" @click="confirmingPhotoSlotRelease = false" class="px-3 py-1.5 border border-brand-border rounded-md text-sm font-medium text-brand-text bg-brand-surface hover:bg-brand-surface-2">やめる</button>
+                                <button type="button" :disabled="releasingPhotoSlot" @click="releasePhotoSlot" class="px-3 py-1.5 bg-orange-500 text-white rounded-md text-sm font-medium hover:bg-orange-600 disabled:opacity-50">
+                                    {{ releasingPhotoSlot ? '解除中...' : '解除する' }}
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end space-x-3 mt-6 pt-4 border-t border-brand-border">
+                            <button
+                                v-if="!confirmingPhotoSlotRelease"
+                                type="button"
+                                @click="confirmingPhotoSlotRelease = true; photoSlotReleaseError = ''"
+                                class="mr-auto px-4 py-2 border border-orange-300 rounded-md text-sm font-medium text-orange-700 hover:bg-orange-50"
+                            >
+                                前撮りの登録を解除
+                            </button>
                             <button type="button" @click="showEditPhotoSlotModal = false" class="px-4 py-2 border border-brand-border rounded-md text-sm font-medium text-brand-text hover:bg-brand-surface-2">キャンセル</button>
                             <button type="submit" :disabled="editPhotoSlotForm.processing" class="px-4 py-2 bg-brand-primary text-white rounded-md text-sm font-medium hover:bg-brand-primary-hover disabled:opacity-50 disabled:cursor-not-allowed">
                                 <span v-if="editPhotoSlotForm.processing">更新中...</span>
@@ -3761,7 +3787,36 @@ const photoStudiosForEdit = computed(() => {
     }
     return list;
 });
+// 前撮りの登録を解除（枠は空きに戻り、お客様は前撮り未登録に戻る。予定・Google カレンダーの予定も消える）
+const confirmingPhotoSlotRelease = ref(false);
+const releasingPhotoSlot = ref(false);
+const photoSlotReleaseError = ref('');
+const releasePhotoSlot = () => {
+    if (!editingPhotoSlot.value) return;
+    releasingPhotoSlot.value = true;
+    photoSlotReleaseError.value = '';
+    router.delete(route('admin.customers.photo-slots.release', { customer: props.customer.id, photoSlot: editingPhotoSlot.value.id }), {
+        preserveScroll: true,
+        onSuccess: (page) => {
+            // 権限などで解除できなかったときは back() で errors が返る
+            const err = page.props.errors?.error;
+            if (err) {
+                photoSlotReleaseError.value = err;
+                return;
+            }
+            showEditPhotoSlotModal.value = false;
+            confirmingPhotoSlotRelease.value = false;
+            editingPhotoSlot.value = null;
+        },
+        onError: (errs) => {
+            photoSlotReleaseError.value = Object.values(errs || {}).flat().join(' ') || '解除できませんでした。';
+        },
+        onFinish: () => { releasingPhotoSlot.value = false; },
+    });
+};
 const openEditPhotoSlotModal = async (photoSlot) => {
+    confirmingPhotoSlotRelease.value = false;
+    photoSlotReleaseError.value = '';
     editingPhotoSlot.value = photoSlot;
     editPhotoSlotForm.reset();
     photoAvailability.value = {};
