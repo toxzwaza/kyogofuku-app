@@ -217,6 +217,7 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     // 枠の管理（1枠足す・定員を変える・空き枠を消す）。権限機能で「前撮りの管理」にする予定
     Route::post('/photo-slots/seats', [AdminPhotoSlotSeatController::class, 'store'])->name('photo-slots.seats.store');
     Route::put('/photo-slots/capacity', [AdminPhotoSlotSeatController::class, 'capacity'])->name('photo-slots.capacity');
+    Route::delete('/photo-slots/time-slot', [AdminPhotoSlotSeatController::class, 'destroyTime'])->name('photo-slots.time-slot.destroy');
     Route::put('/photo-slots/bulk-update', [AdminPhotoSlotController::class, 'bulkUpdate'])->name('photo-slots.bulk-update');
     Route::put('/photo-slots/{photoSlot}', [AdminPhotoSlotController::class, 'update'])->name('photo-slots.update');
     Route::patch('/photo-slots/{photoSlot}/release-customer', [AdminPhotoSlotController::class, 'releaseCustomer'])->name('photo-slots.release-customer');
@@ -418,12 +419,18 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::get('/credits', [AdminCreditController::class, 'index'])->name('credits.index');
     Route::get('/credits/monthly', [AdminCreditController::class, 'monthly'])->name('credits.monthly');
     Route::post('/credits/payments/paid', [AdminCreditController::class, 'markPaid'])->name('credits.payments.paid');
+    // 入金の記録（一部入金・入金日・振込／窓口）と繰越メモ（支払予定日・メモ）
+    Route::get('/credits/payments/{creditPayment}', [AdminCreditController::class, 'paymentDetail'])->name('credits.payments.show');
+    Route::post('/credits/payments/{creditPayment}/receipts', [AdminCreditController::class, 'storeReceipt'])->name('credits.payments.receipts.store');
+    Route::delete('/credits/receipts/{creditPaymentReceipt}', [AdminCreditController::class, 'destroyReceipt'])->name('credits.receipts.destroy');
+    Route::put('/credits/payments/{creditPayment}/promise', [AdminCreditController::class, 'savePromise'])->name('credits.payments.promise');
     Route::get('/credits/create', [AdminCreditController::class, 'create'])->name('credits.create');
     Route::post('/credits', [AdminCreditController::class, 'store'])->name('credits.store');
     Route::get('/credits/{creditContract}/edit', [AdminCreditController::class, 'edit'])->name('credits.edit');
     Route::put('/credits/{creditContract}', [AdminCreditController::class, 'update'])->name('credits.update');
     Route::post('/credits/{creditContract}/regenerate', [AdminCreditController::class, 'regenerate'])->name('credits.regenerate');
     Route::get('/customers/{customer}/credits', [AdminCreditController::class, 'forCustomer'])->name('customers.credits');
+    Route::get('/customers/{customer}/credits/simulate', [AdminCreditController::class, 'simulate'])->name('customers.credits.simulate');
 
     // 顧客管理
     Route::get('/customers', [AdminCustomerController::class, 'index'])->name('customers.index');
@@ -445,6 +452,7 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::delete('/customers/{customer}/contracts/{contract}', [AdminCustomerController::class, 'destroyContract'])->name('customers.contracts.destroy');
     Route::post('/customers/{customer}/photo-slots', [AdminCustomerController::class, 'storePhotoSlot'])->name('customers.photo-slots.store');
     Route::put('/customers/{customer}/photo-slots/{photoSlot}', [AdminCustomerController::class, 'updatePhotoSlot'])->name('customers.photo-slots.update');
+    Route::delete('/customers/{customer}/photo-slots/{photoSlot}', [AdminCustomerController::class, 'releasePhotoSlot'])->name('customers.photo-slots.release');
     Route::post('/customers/{customer}/photos', [AdminCustomerController::class, 'storeCustomerPhoto'])->name('customers.photos.store');
     Route::get('/customers-media-library', [AdminCustomerController::class, 'mediaLibraryImages'])->name('customers.media-library');
     Route::post('/customers/{customer}/photos/from-media', [AdminCustomerController::class, 'storeCustomerPhotoFromMedia'])->name('customers.photos.from-media');

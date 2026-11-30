@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\CreditSchedule;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class CreditContract extends Model
 {
@@ -24,6 +26,7 @@ class CreditContract extends Model
         'customer_id', 'credit_company_id', 'contract_date', 'item_name', 'principal', 'fee',
         'staff_user_id', 'staff_name', 'status', 'note', 'source_file', 'created_by', 'updated_by',
         'is_provisional', 'provisional_note', 'confirmed_at', 'confirmed_by',
+        'bonus_months', 'bonus_amount',
     ];
 
     protected $casts = [
@@ -32,6 +35,8 @@ class CreditContract extends Model
         'fee' => 'integer',
         'is_provisional' => 'boolean',
         'confirmed_at' => 'datetime',
+        'bonus_months' => 'array',
+        'bonus_amount' => 'integer',
     ];
 
     public function customer()
@@ -68,15 +73,29 @@ class CreditContract extends Model
     /**
      * 回数・月額から支払予定を作り直す（既存の予定は消す）。
      * 初回だけ別額（first_amount）も指定できる。
+     * ボーナス月（例 [7, 12]）と加算額を渡すと、その月の回に加算額を足し、契約にも設定を残す。
+     * 計算は App\Services\CreditSchedule（支払シミュレーションと同じ）。
      */
-    public function regenerateSchedule(string $startMonth, int $count, int $monthlyAmount, ?int $firstAmount = null): void
-    {
+    public function regenerateSchedule(
+        string $startMonth,
+        int $count,
+        int $monthlyAmount,
+        ?int $firstAmount = null,
+        array $bonusMonths = [],
+        ?int $bonusAmount = null,
+    ): void {
+        $bonusMonths = CreditSchedule::normalizeBonusMonths($bonusMonths);
+        $hasBonus = $bonusMonths && ($bonusAmount ?? 0) > 0;
+        $this->update([
+            'bonus_months' => $hasBonus ? $bonusMonths : null,
+            'bonus_amount' => $hasBonus ? $bonusAmount : null,
+        ]);
+
         $this->payments()->delete();
-        $month = Carbon::parse($startMonth)->startOfMonth();
-        for ($i = 0; $i < $count; $i++) {
+        foreach (CreditSchedule::build($startMonth, $count, $monthlyAmount, $firstAmount, $bonusMonths, $bonusAmount) as $row) {
             $this->payments()->create([
-                'due_month' => $month->copy()->addMonthsNoOverflow($i)->toDateString(),
-                'amount' => ($i === 0 && $firstAmount !== null) ? $firstAmount : $monthlyAmount,
+                'due_month' => $row['due_month'],
+                'amount' => $row['amount'],
                 'is_paid' => false,
             ]);
         }
@@ -123,5 +142,41 @@ class CreditContract extends Model
         self::query()->whereIn('id', $contractIds)->get()->each->refreshStatus();
 
         return $count;
+    }
+
+    /** まだ受け取っていない額の合計（未払い・一部入金の回の残り） */
+    public function remainingTotal(): int
+    {
+        return (int) $this->payments()->where('is_paid', false)->get()->sum(fn (CreditPayment $p) => $p->remaining);
+    }
+
+    /**
+     * まとめて入金されたお金を、古い月の未払い（一部入金を含む）から順に充てる。
+     * 1回分ごとに入金の記録を1件ずつ残し、届いた回は支払済にする。
+     *
+     * @return array<int, array{payment: CreditPayment, amount: int}> 充てた回と額（古い順）
+     */
+    public function allocateReceipt(string $receivedOn, int $amount, string $method, ?string $note, ?User $by): array
+    {
+        return DB::transaction(function () use ($receivedOn, $amount, $method, $note, $by) {
+            $left = $amount;
+            $done = [];
+            $payments = $this->payments()->where('is_paid', false)->lockForUpdate()->get();
+            foreach ($payments as $p) {
+                if ($left <= 0) {
+                    break;
+                }
+                $part = min($left, $p->remaining);
+                if ($part <= 0) {
+                    continue;
+                }
+                $p->setRelation('contract', $this);
+                $p->recordReceipt($receivedOn, $part, $method, $note, $by);
+                $done[] = ['payment' => $p, 'amount' => $part];
+                $left -= $part;
+            }
+
+            return $done;
+        });
     }
 }

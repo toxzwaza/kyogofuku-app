@@ -75,7 +75,7 @@ const defaultInvalid = computed(() =>
         <UiCard>
             <h3 class="text-sm font-semibold text-brand-text mb-1">営業時間と定員</h3>
             <p class="text-xs text-brand-text-muted mb-4">
-                枠をまとめて作るときに、この営業時間から30分ごとの枠を作ります。終了時刻は「最後の枠が終わる時刻」です（例：9:00〜17:00 なら 9:00〜16:30 の16枠）。
+                枠を作るときに、この営業時間から30分ごとの枠を作ります。終了時刻は「最後の枠が終わる時刻」です（例：9:00〜17:00 なら 9:00〜16:30 の16枠）。
             </p>
             <div class="grid gap-4 sm:grid-cols-3">
                 <UiFormField label="開始時刻（既定）" :error="form.errors.default_start_time">
@@ -121,7 +121,7 @@ const defaultInvalid = computed(() =>
                         <span class="text-brand-text-muted">（定員 {{ form.default_capacity }}人）</span>
                     </li>
                 </ul>
-                <p v-else class="text-brand-text-muted">営業時間が未登録です。登録するまで、このスタジオの枠はまとめて作れません。</p>
+                <p v-else class="text-brand-text-muted">営業時間が未登録です。登録するまで、このスタジオの枠は作れません。</p>
             </div>
         </UiCard>
     </div>
