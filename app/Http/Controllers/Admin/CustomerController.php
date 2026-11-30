@@ -967,6 +967,24 @@ class CustomerController extends Controller
             ->with('success', '前撮り情報を更新しました。');
     }
 
+    /**
+     * 前撮りの登録を解除する。枠は空きに戻り（詳細未決定の行は消える）、予定とカレンダーの予定も消える
+     */
+    public function releasePhotoSlot(Request $request, Customer $customer, PhotoSlot $photoSlot, PhotoSlotBookingService $booking)
+    {
+        if ($photoSlot->customer_id !== $customer->id) {
+            abort(403);
+        }
+        if (! PhotoSlot::query()->visibleToUser($request->user())->whereKey($photoSlot->id)->exists()) {
+            return back()->withErrors(['error' => 'ほかの店舗グループの前撮りは解除できません。']);
+        }
+
+        $booking->release($photoSlot);
+
+        return redirect()->route('admin.customers.show', $customer)
+            ->with('success', '前撮りの登録を解除しました（枠は空きに戻りました）。');
+    }
+
     private function photoSlotRules(bool $detailsUndecided): array
     {
         $rules = [

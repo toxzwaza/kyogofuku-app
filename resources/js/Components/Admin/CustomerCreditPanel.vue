@@ -10,6 +10,10 @@
                 </template>
             </div>
             <div class="flex items-center gap-2">
+                <UiButton v-if="!fullscreen" variant="subtle" size="sm" @click="simOpen = true">
+                    <template #leading><Calculator :size="13" /></template>
+                    支払シミュレーション
+                </UiButton>
                 <UiButton v-if="canEdit && !fullscreen" variant="primary" size="sm" :href="route('admin.credits.create', { customer_id: customerId })">
                     <template #leading><Plus :size="13" /></template>
                     契約を追加
@@ -28,6 +32,7 @@
                 </UiButton>
             </div>
         </div>
+        <CreditSimulation v-model:open="simOpen" :customer-id="customerId" />
 
         <div v-if="loading" class="py-10 text-center text-sm text-brand-text-muted">読み込み中…</div>
         <div v-else-if="contracts.length === 0" class="py-10 text-center text-sm text-brand-text-muted">クレジットの契約はありません。</div>
@@ -96,8 +101,9 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import axios from 'axios';
 import { Link } from '@inertiajs/vue3';
 import { UiButton, UiBadge } from '@/Components/UI';
-import { Plus, Check, Maximize2, Minimize2 } from 'lucide-vue-next';
+import { Plus, Check, Maximize2, Minimize2, Calculator } from 'lucide-vue-next';
 import CreditCompanyMark from '@/Components/Admin/CreditCompanyMark.vue';
+import CreditSimulation from '@/Components/Admin/CreditSimulation.vue';
 import { creditCompanyColor as companyColor } from '@/constants/creditCompanyColors';
 
 const props = defineProps({
@@ -108,6 +114,7 @@ const props = defineProps({
 const loading = ref(true);
 const contracts = ref([]);
 const canEdit = ref(false);
+const simOpen = ref(false);
 const fullscreen = ref(false);
 
 // 全画面のあいだは後ろの画面を動かさない。Esc で閉じる

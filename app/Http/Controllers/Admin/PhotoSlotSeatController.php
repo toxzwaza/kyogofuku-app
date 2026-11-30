@@ -17,6 +17,8 @@ use Illuminate\Validation\ValidationException;
  */
 class PhotoSlotSeatController extends Controller
 {
+    public const BOOKED_MESSAGE = '予約が入っている枠は削除できません。先に予約を解除してください。';
+
     /**
      * その時刻に1枠足す（枠がない時刻・営業時間の外でも足せる）
      */
@@ -95,7 +97,7 @@ class PhotoSlotSeatController extends Controller
             return true;
         });
         if (! $deleted) {
-            $message = '顧客が紐づいている前撮り枠は削除できません。先に「解除」を実行してください。';
+            $message = self::BOOKED_MESSAGE;
             if ($request->expectsJson()) {
                 return response()->json(['message' => $message, 'errors' => ['error' => [$message]]], 422);
             }
@@ -104,6 +106,38 @@ class PhotoSlotSeatController extends Controller
         }
 
         return $this->done($request, '前撮り枠を削除しました。');
+    }
+
+    /**
+     * その時刻の枠（定員ぶんの席すべて）を消す。予約が1人でも入っていたら消さない
+     */
+    public function destroyTime(Request $request)
+    {
+        [$studio, $date, $time] = $this->validateTarget($request);
+
+        $result = DB::transaction(function () use ($studio, $date, $time) {
+            // 席を押さえて読み直してから消す（読んだ後に予約が入っていたら消さない）
+            $seats = $this->lockSeats($studio, $date, $time);
+            if ($seats->isEmpty()) {
+                return 'none';
+            }
+            if ($seats->whereNotNull('customer_id')->isNotEmpty()) {
+                return 'booked';
+            }
+            // 1件ずつ消す（PhotoSlotObserver の deleting を通す）
+            $seats->each(fn (PhotoSlot $s) => $s->delete());
+
+            return $seats->count();
+        });
+
+        if ($result === 'booked') {
+            throw ValidationException::withMessages(['error' => self::BOOKED_MESSAGE]);
+        }
+        if ($result === 'none') {
+            throw ValidationException::withMessages(['error' => 'この時刻には枠がありません（もう消えているかもしれません）。']);
+        }
+
+        return $this->done($request, "{$studio->name} {$date} {$time} の枠（{$result}席）を削除しました。");
     }
 
     /**
