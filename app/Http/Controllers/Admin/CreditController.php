@@ -482,7 +482,14 @@ class CreditController extends Controller
                     'is_paid' => $p->is_paid,
                 ]),
             ])),
-            'canEdit' => $request->user()->canEditCredit(),
+            'canEdit' => $canEdit = $request->user()->canEditCredit(),
+            // 顧客詳細から画面を移らずに契約を登録するときの選択肢（credit-25。編集できる人だけ）
+            'form' => $canEdit ? [
+                'customerName' => $customer->name,
+                'companies' => $this->companyOptions(),
+                'staffs' => $this->staffOptions(),
+                'defaultStaffId' => $request->user()->id,
+            ] : null,
         ]);
     }
 

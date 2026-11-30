@@ -11,13 +11,26 @@
                     <template #leading><Calculator :size="13" /></template>
                     支払シミュレーション
                 </UiButton>
-                <UiButton v-if="canEdit" variant="primary" size="sm" :href="route('admin.credits.create', { customer_id: customerId })">
+                <!-- 画面を移らずにその場で登録する（credit-25） -->
+                <UiButton v-if="canEdit && formOptions" variant="primary" size="sm" @click="createOpen = true">
                     <template #leading><Plus :size="13" /></template>
                     契約を追加
                 </UiButton>
             </div>
         </div>
         <CreditSimulation v-model:open="simOpen" :customer-id="customerId" />
+        <CreditCreateDialog
+            v-if="formOptions"
+            v-model:open="createOpen"
+            :customer-id="customerId"
+            :customer-name="formOptions.customerName"
+            :options="formOptions"
+            @created="onCreated"
+        />
+        <UiAlert v-if="createdMessage" variant="success" class="mb-3">
+            {{ createdMessage }}
+            <Link v-if="createdId" :href="route('admin.credits.edit', createdId)" class="ml-2 underline">月ごとの金額を直す</Link>
+        </UiAlert>
 
         <div v-if="loading" class="py-10 text-center text-sm text-brand-text-muted">読み込み中…</div>
         <div v-else-if="contracts.length === 0" class="py-10 text-center text-sm text-brand-text-muted">クレジットの契約はありません。</div>
@@ -78,9 +91,10 @@
 import { ref, computed, onMounted } from 'vue';
 import axios from 'axios';
 import { Link } from '@inertiajs/vue3';
-import { UiButton, UiBadge } from '@/Components/UI';
+import { UiButton, UiBadge, UiAlert } from '@/Components/UI';
 import { Plus, Check, Calculator } from 'lucide-vue-next';
 import CreditSimulation from '@/Components/Admin/CreditSimulation.vue';
+import CreditCreateDialog from '@/Components/Admin/CreditCreateDialog.vue';
 
 const props = defineProps({
     customerId: { type: Number, required: true },
@@ -91,15 +105,29 @@ const contracts = ref([]);
 const canEdit = ref(false);
 const simOpen = ref(false);
 
-onMounted(async () => {
+const createOpen = ref(false);
+const formOptions = ref(null);
+const createdMessage = ref('');
+const createdId = ref(null);
+
+const load = async () => {
     try {
         const { data } = await axios.get(route('admin.customers.credits', props.customerId));
         contracts.value = data.contracts || [];
         canEdit.value = !!data.canEdit;
+        formOptions.value = data.form || null;
     } finally {
         loading.value = false;
     }
-});
+};
+onMounted(load);
+
+// 登録できたら、この画面のまま表を読み直す
+const onCreated = async (data) => {
+    createdMessage.value = data?.message || '契約を登録しました。';
+    createdId.value = data?.contract_id ?? null;
+    await load();
+};
 
 const now = new Date();
 const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
