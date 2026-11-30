@@ -96,6 +96,7 @@ function buildPersons(n) {
             dm_note: status === '未達' ? pick(NOTES_MISS) : status === '停止' ? pick(NOTES_STOP) : '',
             source_versions: [...sources].join('/'),
             merge_count: sources.size,
+            labels: [],
             lat: area.lat + ((townIdx % 4) - 1.5) * 0.012,
             lng: area.lng + (Math.floor(townIdx / 4) - 0.5) * 0.016,
         });
@@ -164,6 +165,8 @@ export const dummyAdapter = {
     // CSV はダミーのあいだは出さない（画面にボタンも出さない。架空データでの確かめは試験で行う）
     exportPreview: () => Promise.reject(new Error('ダミーのあいだは CSV を出力できません')),
     exportCsv: () => Promise.reject(new Error('ダミーのあいだは CSV を出力できません')),
+    // 名簿のラベルもダミーのあいだは使わない（画面にも出さない）
+    personLabels: () => wait([]),
 
     options() {
         return wait({

@@ -12,7 +12,7 @@ import { computed } from 'vue';
 import { UiBadge } from '@/Components/UI';
 import { parseSources, R11_SOURCE_CODE } from '@/services/meibo/constants.js';
 
-/** 統合元版（出所）。R11 成人名簿を含む人は「R11」のバッジを出す */
+/** 統合元版（出所）。R11 成人名簿を含む人は「R11」のバッジを出す（浴衣きっかけなどはラベル＝PersonLabelChip） */
 const props = defineProps({
     sourceVersions: { type: String, default: '' },
     mergeCount: { type: Number, default: 1 },
