@@ -263,6 +263,8 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
         Route::get('/persons/ids', [AdminMeiboController::class, 'personIds'])->name('persons.ids');
         Route::get('/persons/by-ids', [AdminMeiboController::class, 'personsByIds'])->name('persons.by-ids');
         Route::post('/persons/summary', [AdminMeiboController::class, 'personsSummary'])->name('persons.summary');
+        // 統合ID（宛名ラベルの QR・手入力）で 1 人を探す。番号を URL・アクセスの記録に残さないよう POST。読むだけで名簿は変えない
+        Route::post('/persons/lookup', [AdminMeiboController::class, 'lookup'])->middleware('throttle:60,1')->name('persons.lookup');
         Route::get('/persons/{person}', [AdminMeiboController::class, 'person'])->whereNumber('person')->name('persons.show');
         Route::patch('/persons/{person}', [AdminMeiboController::class, 'updateDm'])->whereNumber('person')->name('persons.update');
         Route::get('/templates', [AdminMeiboController::class, 'templates'])->name('templates.index');

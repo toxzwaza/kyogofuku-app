@@ -197,6 +197,17 @@ export const dummyAdapter = {
         return wait(ids.slice(0, limit).map((id) => byId.get(id)).filter(Boolean).map(toListItem));
     },
 
+    /** 統合ID で 1 人を探す（dbAdapter.lookupByCode と同じ形・同じエラーの code） */
+    lookupByCode(code) {
+        const c = typeof code === 'string' ? code.trim() : '';
+        if (!/^[A-Za-z0-9_-]{1,12}$/.test(c)) {
+            return Promise.reject(Object.assign(new Error('統合IDの形ではありません'), { code: 'invalid_format' }));
+        }
+        const p = persons.find((x) => x.code === c);
+        if (!p) return Promise.reject(Object.assign(new Error('この統合IDの人は名簿にいません'), { code: 'not_found' }));
+        return wait(toListItem(p));
+    },
+
     person(id) {
         const p = byId.get(Number(id));
         if (!p) return Promise.reject(new Error('見つかりません'));
