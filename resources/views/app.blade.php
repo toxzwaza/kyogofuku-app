@@ -57,7 +57,13 @@
 
     @php
         $gtmId = $page['props']['gtmId'] ?? null; // 代理店GTM（イベント別設定）
-        $companyGtmId = (request()->is('login') || request()->is('admin*')) ? null : config('services.company_gtm_id');
+        // 社内共通 GTM（GA4・Clarity）はお客さま向けの画面だけで読む。
+        // ログインが要る画面（/admin・/attendance・/dashboard・/profile など）と、
+        // ログイン・パスワード再設定など guest の画面では読まない（Clarity の録画に社内の情報を映さないため）
+        $routeMiddleware = request()->route()?->gatherMiddleware() ?? [];
+        $isInternalPage = request()->is('login', 'admin', 'admin/*', 'attendance', 'attendance/*')
+            || collect($routeMiddleware)->contains(fn ($m) => is_string($m) && in_array(explode(':', $m)[0], ['auth', 'guest'], true));
+        $companyGtmId = $isInternalPage ? null : config('services.company_gtm_id');
     @endphp
 
     @if($companyGtmId)
