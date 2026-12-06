@@ -30,7 +30,7 @@ class AdminSearchController extends Controller
 
         // 店舗グループによる可視範囲。管理者以外は自グループの店舗のみを検索対象にする。
         $user = $request->user();
-        $visibleShopIds = ($user && ! $user->isAttendanceManager()) ? $user->visibleShopIds() : null;
+        $visibleShopIds = ($user && ! $user->canViewAllShopGroups()) ? $user->visibleShopIds() : null;
 
         $reservations = EventReservation::with(['event:id,title', 'venue:id,name'])
             ->where('cancel_flg', false)

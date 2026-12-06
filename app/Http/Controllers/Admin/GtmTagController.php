@@ -136,6 +136,6 @@ class GtmTagController extends Controller
 
     private function authorizeManager(Request $request): void
     {
-        abort_unless($request->user()?->isManager(), 403);
+        abort_unless($request->user()?->hasPermission('master.manage'), 403);
     }
 }

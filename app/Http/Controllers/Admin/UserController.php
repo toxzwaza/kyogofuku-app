@@ -9,6 +9,11 @@ use App\Models\WorkAttribute;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use App\Http\Controllers\Concerns\ResolvesUiView;
+use App\Models\Permission as PermissionModel;
+use App\Support\Permissions\LegacyRolePermissions;
+use App\Support\Permissions\Permission;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class UserController extends Controller
@@ -107,8 +112,8 @@ class UserController extends Controller
             'login_id' => 'nullable|string|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
             'theme_color' => 'nullable|string|regex:/^#[0-9A-Fa-f]{6}$/',
-            'attendance_role' => 'nullable|in:shop_manager,attendance_manager,system_admin',
-            'can_edit_credit' => 'nullable|boolean',
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['string', Rule::in(Permission::keys())],
             'shop_ids' => 'nullable|array',
             'shop_ids.*' => 'exists:shops,id',
             'main_shop_id' => 'nullable|exists:shops,id',
@@ -123,14 +128,14 @@ class UserController extends Controller
             'login_id' => $validated['login_id'] ?? null,
             'password' => Hash::make($validated['password']),
             'theme_color' => $validated['theme_color'] ?? null,
-            'attendance_role' => $validated['attendance_role'] ?? null,
-            'can_edit_credit' => (bool) ($validated['can_edit_credit'] ?? false),
             'work_attribute_id' => $validated['work_attribute_id'] ?? null,
             'break_mode' => $validated['break_mode'],
             'scheduled_break_minutes' => $validated['break_mode'] === User::BREAK_MODE_FIXED
                 ? ($validated['scheduled_break_minutes'] ?? 0)
                 : null,
         ]);
+
+        $this->savePermissions($user, $validated['permissions'] ?? []);
 
         if ($request->has('shop_ids')) {
             $shopIds = $request->shop_ids;
@@ -170,6 +175,9 @@ class UserController extends Controller
             'shops' => $shops,
             'workAttributes' => $workAttributes,
             'main_shop_id' => $mainShopId,
+            'permissionGroups' => self::permissionGroups(),
+            'userPermissions' => $user->grantedPermissionKeys(),
+            'isSelf' => (int) auth()->id() === (int) $user->id,
         ]);
     }
 
@@ -186,8 +194,8 @@ class UserController extends Controller
             'login_id' => 'nullable|string|max:255|unique:users,login_id,' . $user->id,
             'password' => 'nullable|string|min:8|confirmed',
             'theme_color' => 'nullable|string|regex:/^#[0-9A-Fa-f]{6}$/',
-            'attendance_role' => 'nullable|in:shop_manager,attendance_manager,system_admin',
-            'can_edit_credit' => 'nullable|boolean',
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['string', Rule::in(Permission::keys())],
             'shop_ids' => 'nullable|array',
             'shop_ids.*' => 'exists:shops,id',
             'main_shop_id' => 'nullable|exists:shops,id',
@@ -196,12 +204,22 @@ class UserController extends Controller
             'scheduled_break_minutes' => 'nullable|integer|min:0|max:600|required_if:break_mode,fixed',
         ]);
 
+        $permissionKeys = $request->has('permissions') ? ($validated['permissions'] ?? []) : null;
+        // 自分の「スタッフ・権限の管理」は外せない（だれも権限を変えられなくなるのを防ぐ）。何か保存する前に止める
+        if ($permissionKeys !== null
+            && (int) $request->user()->id === (int) $user->id
+            && $user->isSystemAdmin()
+            && ! in_array(Permission::StaffManage->value, $permissionKeys, true)) {
+            throw ValidationException::withMessages([
+                'permissions' => '自分の「スタッフ・権限の管理」は外せません。ほかのシステム管理者に外してもらってください。',
+            ]);
+        }
+
         $user->update([
             'name' => $validated['name'],
             'email' => $validated['email'] ?? null,
             'login_id' => $validated['login_id'] ?? null,
             'theme_color' => $validated['theme_color'] ?? null,
-            'attendance_role' => $validated['attendance_role'] ?? null,
             'work_attribute_id' => $validated['work_attribute_id'] ?? null,
             'break_mode' => $validated['break_mode'],
             'scheduled_break_minutes' => $validated['break_mode'] === User::BREAK_MODE_FIXED
@@ -209,9 +227,9 @@ class UserController extends Controller
                 : null,
         ]);
 
-        // 旧UIの編集画面には項目が無いので、送られてきたときだけ変える
-        if ($request->has('can_edit_credit')) {
-            $user->update(['can_edit_credit' => (bool) $validated['can_edit_credit']]);
+        // 旧UIの編集画面には権限の欄が無いので、送られてきたときだけ変える
+        if ($permissionKeys !== null) {
+            $this->savePermissions($user, $permissionKeys);
         }
 
         if ($request->filled('password')) {
@@ -238,6 +256,85 @@ class UserController extends Controller
 
         return redirect()->route('admin.users.index')
             ->with('success', 'スタッフを更新しました。');
+    }
+
+    /**
+     * 権限ごとに、持っている人の一覧
+     */
+    public function permissions()
+    {
+        $this->ensureCanManageUsers();
+
+        $permissions = PermissionModel::query()
+            ->with(['users' => fn ($q) => $q->select('users.id', 'users.name')->orderBy('users.name')])
+            ->orderBy('sort_order')
+            ->get();
+
+        $systemAdminIds = PermissionModel::where('key', Permission::StaffManage->value)->first()?->users->pluck('id')->all() ?? [];
+
+        $groups = [];
+        foreach (Permission::GROUPS as $group) {
+            $groups[$group] = ['group' => $group, 'permissions' => []];
+        }
+        foreach ($permissions as $permission) {
+            $enum = Permission::tryFrom($permission->key);
+            if (! $enum) {
+                continue; // コードから消した権限は出さない
+            }
+            $groups[$enum->group()]['permissions'][] = [
+                'key' => $permission->key,
+                'name' => $enum->label(),
+                'description' => $enum->description(),
+                'users' => $permission->users->map(fn ($u) => [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'is_system_admin' => in_array($u->id, $systemAdminIds, true),
+                ])->values(),
+            ];
+        }
+
+        return Inertia::render('Admin/User/Permissions', [
+            'groups' => array_values(array_filter($groups, fn ($g) => $g['permissions'])),
+        ]);
+    }
+
+    /**
+     * 権限をまとまりごとに並べたもの（編集画面のチェック欄用）
+     *
+     * @return array<int, array{group: string, permissions: array<int, array{key: string, name: string, description: string}>}>
+     */
+    private static function permissionGroups(): array
+    {
+        $groups = [];
+        foreach (Permission::GROUPS as $group) {
+            $groups[$group] = ['group' => $group, 'permissions' => []];
+        }
+        foreach (Permission::cases() as $permission) {
+            $groups[$permission->group()]['permissions'][] = [
+                'key' => $permission->value,
+                'name' => $permission->label(),
+                'description' => $permission->description(),
+            ];
+        }
+
+        return array_values(array_filter($groups, fn ($g) => $g['permissions']));
+    }
+
+    /**
+     * 権限を保存し、古い列（attendance_role・can_edit_credit）にも合わせて書き戻す。
+     * 段階1では古い列は判定に使わないが、段階1を戻したときに今の権限に近い状態になるよう残している。
+     *
+     * @param  string[]  $keys
+     */
+    private function savePermissions(User $user, array $keys): void
+    {
+        $user->syncPermissions($keys);
+        $granted = $user->grantedPermissionKeys();
+
+        $user->forceFill([
+            'attendance_role' => LegacyRolePermissions::toLegacyRole($granted),
+            'can_edit_credit' => in_array(Permission::CreditEdit->value, $granted, true),
+        ])->save();
     }
 
     /**

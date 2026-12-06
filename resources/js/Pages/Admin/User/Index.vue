@@ -7,6 +7,10 @@
             description="所属スタッフの検索・管理。所属店舗や勤務属性で絞り込めます。"
         >
             <template #actions>
+                <UiButton variant="subtle" :href="route('admin.users.permissions')">
+                    <template #leading><KeyRound :size="14" /></template>
+                    権限ごとの一覧
+                </UiButton>
                 <UiButton variant="primary" :href="route('admin.users.create')">
                     <template #leading><Plus :size="14" /></template>
                     新規追加
@@ -104,7 +108,7 @@ import {
     UiPageHeader, UiButton, UiBadge, UiDataTable, UiDialog,
     UiCard, UiFormField, UiInput, UiSelect,
 } from '@/Components/UI';
-import { Plus, Pencil, Trash2, Search } from 'lucide-vue-next';
+import { Plus, Pencil, Trash2, Search, KeyRound } from 'lucide-vue-next';
 
 const props = defineProps({
     users: Object,

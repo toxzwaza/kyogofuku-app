@@ -53,7 +53,7 @@ class EventReservationListController extends Controller
         $publicStatus = $request->input('public_status', 'active');
 
         // 店舗グループ制限：管理者以外は自グループ店舗に強制（'all' や他グループ指定でも越えない）
-        $visibleShopIds = ($user && ! $user->isAttendanceManager()) ? $user->visibleShopIds() : null;
+        $visibleShopIds = ($user && ! $user->canViewAllShopGroups()) ? $user->visibleShopIds() : null;
 
         $eventIds = array_values(array_filter(array_map(
             fn ($v) => is_numeric($v) ? (int) $v : null,

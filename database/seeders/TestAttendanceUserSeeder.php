@@ -79,6 +79,8 @@ class TestAttendanceUserSeeder extends Seeder
             $user->attendance_role = $def['attendance_role'];
             $user->work_attribute_id = $shainAttr->id;
             $user->save();
+            // 権限機能（段階1）：判定は権限で行うので、役割と同じ権限も付ける
+            $user->syncPermissions(\App\Support\Permissions\LegacyRolePermissions::for($def['attendance_role']));
 
             foreach ($def['shops'] as $shopRef) {
                 $shop = $shopByName->get($shopRef['name']);

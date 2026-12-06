@@ -96,17 +96,9 @@
 
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700 mb-1">権限</label>
-                                    <select
-                                        v-model="form.attendance_role"
-                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                    >
-                                        <option value="">一般</option>
-                                        <option value="shop_manager">店舗管理者（所属店舗のみ）</option>
-                                        <option value="attendance_manager">勤怠管理者（全店舗）</option>
-                                        <option value="system_admin">システム管理者（全機能）</option>
-                                    </select>
-                                    <p class="mt-1 text-sm text-gray-500">システム全体の権限を設定します（システム管理者＞勤怠管理者＞店舗管理者＞一般）</p>
-                                    <div v-if="form.errors.attendance_role" class="mt-1 text-sm text-red-600">{{ form.errors.attendance_role }}</div>
+                                    <p class="text-sm text-gray-500">
+                                        権限は、新しい画面のスタッフ編集で、項目ごとにチェックを付けて変えます（この画面では変わりません）。
+                                    </p>
                                 </div>
 
                                 <div>
@@ -231,7 +223,6 @@ const form = useForm({
     email: props.user.email,
     login_id: props.user.login_id || '',
     theme_color: props.user.theme_color || '',
-    attendance_role: props.user.attendance_role || '',
     work_attribute_id: props.user.work_attribute_id ?? '',
     break_mode: props.user.break_mode || 'manual',
     scheduled_break_minutes: props.user.scheduled_break_minutes ?? null,

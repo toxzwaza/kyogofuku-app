@@ -64,7 +64,7 @@ class PhotoStudio extends Model
         if (! $user) {
             return null;
         }
-        if ($user->isAttendanceManager()) {
+        if ($user->canViewAllShopGroups()) {
             return null;
         }
 

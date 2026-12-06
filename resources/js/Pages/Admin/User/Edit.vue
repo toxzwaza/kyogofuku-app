@@ -95,37 +95,24 @@
                                 </div>
 
                                 <div>
-                                    <label class="block text-sm font-medium text-brand-text mb-1">権限</label>
-                                    <select
-                                        v-model="form.attendance_role"
-                                        class="w-full rounded-md border-brand-border shadow-sm focus:border-brand-primary focus:ring-brand-primary"
-                                    >
-                                        <option value="">一般</option>
-                                        <option value="shop_manager">店舗管理者（所属店舗のみ）</option>
-                                        <option value="attendance_manager">勤怠管理者（全店舗）</option>
-                                        <option value="system_admin">システム管理者（全機能）</option>
-                                    </select>
-                                    <p class="mt-1 text-sm text-brand-text-muted">
-                                        システム全体の権限を設定します（上位ほど広い権限）。<br>
-                                        システム管理者＞勤怠管理者＞店舗管理者＞一般。
-                                        システム管理者はスタッフ・権限の管理も行えます。
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-sm font-medium text-brand-text">権限</label>
+                                        <Link
+                                            :href="route('admin.users.permissions')"
+                                            class="text-sm text-brand-primary hover:text-brand-primary-hover"
+                                        >
+                                            権限ごとに持っている人を見る
+                                        </Link>
+                                    </div>
+                                    <p class="mb-2 text-sm text-brand-text-muted">
+                                        チェックした権限の画面・操作が使えます。チェックがない人も、クレジットの閲覧はできます。
                                     </p>
-                                    <div v-if="form.errors.attendance_role" class="mt-1 text-sm text-red-600">{{ form.errors.attendance_role }}</div>
-                                </div>
-
-                                <div>
-                                    <label class="block text-sm font-medium text-brand-text mb-1">クレジットの入力</label>
-                                    <label class="inline-flex items-center gap-2 text-sm text-brand-text">
-                                        <input
-                                            v-model="form.can_edit_credit"
-                                            type="checkbox"
-                                            class="rounded border-brand-border text-brand-primary focus:ring-brand-primary"
-                                        />
-                                        クレジットの登録・修正・支払済チェックができる
-                                    </label>
-                                    <p class="mt-1 text-sm text-brand-text-muted">
-                                        チェックがない人も、クレジットの閲覧はできます。
-                                    </p>
+                                    <PermissionCheckboxes
+                                        v-model="form.permissions"
+                                        :groups="permissionGroups"
+                                        :lock-system-admin="isSelf"
+                                    />
+                                    <div v-if="form.errors.permissions" class="mt-1 text-sm text-red-600">{{ form.errors.permissions }}</div>
                                 </div>
 
                                 <div>
@@ -232,6 +219,7 @@
 
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import PermissionCheckboxes from '@/Components/Admin/PermissionCheckboxes.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -243,6 +231,18 @@ const props = defineProps({
         default: () => [],
     },
     main_shop_id: Number,
+    permissionGroups: {
+        type: Array,
+        default: () => [],
+    },
+    userPermissions: {
+        type: Array,
+        default: () => [],
+    },
+    isSelf: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const form = useForm({
@@ -250,8 +250,7 @@ const form = useForm({
     email: props.user.email,
     login_id: props.user.login_id || '',
     theme_color: props.user.theme_color || '',
-    attendance_role: props.user.attendance_role || '',
-    can_edit_credit: !!props.user.can_edit_credit,
+    permissions: [...(props.userPermissions || [])],
     work_attribute_id: props.user.work_attribute_id ?? '',
     break_mode: props.user.break_mode || 'manual',
     scheduled_break_minutes: props.user.scheduled_break_minutes ?? null,

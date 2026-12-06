@@ -380,7 +380,7 @@ class IncidentController extends Controller
     /** 見られるグループ（管理者は全グループ） */
     private function visibleGroups(User $user): array
     {
-        if ($user->isAttendanceManager()) {
+        if ($user->canViewAllShopGroups()) {
             return array_keys(Incident::GROUPS);
         }
 
