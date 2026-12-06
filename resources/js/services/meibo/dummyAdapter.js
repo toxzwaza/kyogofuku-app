@@ -5,7 +5,7 @@
  * 実データは入れない。変更（DM 状態・テンプレート）はこのタブを開いている間だけ覚える。
  * 関数の形は dbAdapter.js と同じ。本物（この DB の meibo_* の表）につなぐときは env MEIBO_DATA_SOURCE=db にする。
  */
-import { DM_STATUSES, R11_SOURCE_CODE, R11_IMOUTO_SOURCE_CODE, hasR11, DEFAULT_LABEL_FORM } from './constants.js';
+import { DM_STATUSES, R11_SOURCE_CODE, R11_IMOUTO_SOURCE_CODE, hasR11, matchesSourceFilter, DEFAULT_LABEL_FORM } from './constants.js';
 
 // ---- 決まった種の乱数 ----
 function mulberry32(seed) {
@@ -149,8 +149,7 @@ function filterPersons(f = {}) {
         if (f.pref && p.pref !== f.pref) return false;
         if (f.seijin_year && String(p.seijin_year) !== String(f.seijin_year)) return false;
         if (f.status && p.dm_status !== f.status) return false;
-        if (f.source === 'r11' && !hasR11(p.source_versions)) return false;
-        if (f.source === 'other' && hasR11(p.source_versions)) return false;
+        if (!matchesSourceFilter(p.source_versions, f.source)) return false;
         if (q) {
             const hay = [p.name, p.kana, p.guardian_name, p.address, p.zip, p.tel, p.mobile].join(' ');
             // 全角・半角スペースの違いは無視する

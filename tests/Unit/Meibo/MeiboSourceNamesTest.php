@@ -3,6 +3,7 @@
 namespace Tests\Unit\Meibo;
 
 use App\Models\Meibo\MeiboPerson;
+use App\Services\Meibo\MeiboQuery;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,6 +36,9 @@ class MeiboSourceNamesTest extends TestCase
             $table[$code] = $name;
         }
         $this->assertSame(MeiboPerson::SOURCE_NAMES, $table);
+        // 絞り込みの「出所なし」の値も同じ
+        $this->assertSame(1, preg_match("/export const SOURCE_NONE = '([^']*)';/u", $js, $none));
+        $this->assertSame(MeiboQuery::SOURCE_NONE, $none[1]);
     }
 
     public function test_source_label_joins_names_and_keeps_unknown_codes(): void

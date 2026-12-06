@@ -277,7 +277,7 @@ import PersonLabelBulkDialog from '@/Components/Meibo/PersonLabelBulkDialog.vue'
 import PersonLabelManageDialog from '@/Components/Meibo/PersonLabelManageDialog.vue';
 import QrLookupDialog from '@/Components/Meibo/QrLookupDialog.vue';
 import { Search, Printer, ChartPie, ListChecks, ChevronLeft, ChevronRight, Inbox, X, Download, Tag, Settings2, QrCode } from 'lucide-vue-next';
-import { useMeiboApi, DM_STATUS_VARIANT, PAGE_SIZE, wareki, yearLabel, num, labelColor } from '@/services/meibo';
+import { useMeiboApi, DM_STATUS_VARIANT, PAGE_SIZE, wareki, yearLabel, num, labelColor, sourceFilterOptions, sourceFilterLabel, R11_SOURCE_CODE } from '@/services/meibo';
 import { useMeiboSelection } from '@/composables/useMeiboSelection.js';
 import { useDebounceFn } from '@/composables/useDebounceFn.js';
 import { useToast } from '@/composables/useToast.js';
@@ -293,12 +293,14 @@ const exportOpen = ref(false);
 
 // labels はラベルの id を「,」でつないだ文字（URL にもそのまま残す）
 const FILTER_KEYS = ['pref', 'seijin_year', 'status', 'source', 'labels', 'q'];
-const SOURCE_LABELS = { r11: 'R11成人名簿の人', other: 'R11 以外' };
 
 // 絞り込みは URL の ?pref=… にも残す（戻る・共有で同じ条件になる）
 const initial = (() => {
     const qs = new URLSearchParams(window.location.search);
-    return Object.fromEntries(FILTER_KEYS.map((k) => [k, qs.get(k) || '']));
+    const init = Object.fromEntries(FILTER_KEYS.map((k) => [k, qs.get(k) || '']));
+    // 前からのリンクの source=r11 は、選ぶ欄の「R11成人名簿」（G_R11）として開く
+    if (init.source === 'r11') init.source = R11_SOURCE_CODE;
+    return init;
 })();
 const filters = reactive({ ...initial });
 
@@ -314,11 +316,11 @@ const yearOptions = computed(() => [
     ...opts.value.seijin_years.map((y) => ({ value: String(y), label: yearLabel(y) })),
 ]);
 const statusOptions = computed(() => [{ value: '', label: 'すべて' }, ...opts.value.statuses]);
-const sourceOptions = [
-    { value: '', label: 'すべて' },
-    { value: 'r11', label: 'R11成人名簿の人' },
-    { value: 'other', label: 'R11 以外' },
-];
+// 出所：対応表（SOURCE_NAMES）の名前で 1 つずつ。「R11 以外」（other）は選ぶ欄に出さず、前からのリンクで来たときだけ残す
+const sourceOptions = computed(() => [
+    ...sourceFilterOptions(),
+    ...(filters.source === 'other' ? [{ value: 'other', label: sourceFilterLabel('other') }] : []),
+]);
 
 // ---- 名簿のラベル ----
 const labels = ref([]);
@@ -351,7 +353,7 @@ const activeChips = computed(() => FILTER_KEYS
     .map((k) => ({
         key: k,
         label: k === 'seijin_year' ? yearLabel(filters[k])
-            : k === 'source' ? SOURCE_LABELS[filters[k]]
+            : k === 'source' ? `出所：${sourceFilterLabel(filters[k])}`
             : k === 'labels' ? `ラベル：${labelNames(selectedLabelIds.value).join('か') || '（不明）'}`
             : k === 'q' ? `「${filters[k]}」` : filters[k],
     })));

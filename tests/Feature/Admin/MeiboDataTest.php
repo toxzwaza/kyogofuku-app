@@ -138,6 +138,60 @@ class MeiboDataTest extends TestCase
         $this->assertSame([], $ids(['q' => '%']));
     }
 
+    public function test_filters_by_each_source_name_and_no_source(): void
+    {
+        $mk = fn (?string $sv) => MeiboPerson::factory()->create(['source_versions' => $sv])->id;
+        $p1 = $mk('A_旧');
+        $p2 = $mk('B_市単位/D_納品');
+        $p3 = $mk('C_R系/E_年度別/F_ガルミ');
+        $p4 = $mk('G_R11/H_R11妹');
+        $p5 = $mk('H_R11妹');
+        $p6 = $mk(null);
+        $p7 = $mk('');
+        $p8 = $mk(' / ');
+        // 似た記号（長い・大文字小文字違い・前に字が付く）はどの出所にも当たらない。出所なしでもない
+        $p9 = $mk('G_R110/g_r11/c_r系/XA_旧/H_R11妹X');
+        $p10 = $mk('D_納品');
+        $all = [$p1, $p2, $p3, $p4, $p5, $p6, $p7, $p8, $p9, $p10];
+
+        $ids = fn (array $q) => collect($this->asManager()->getJson(route('admin.meibo.data.persons.index', $q))->assertOk()->json('items'))->pluck('id')->sort()->values()->all();
+
+        $expected = [
+            'A_旧' => [$p1],
+            'B_市単位' => [$p2],
+            'C_R系' => [$p3],
+            'D_納品' => [$p2, $p10],
+            'E_年度別' => [$p3],
+            'F_ガルミ' => [$p3],
+            'G_R11' => [$p4],
+            'H_R11妹' => [$p4, $p5],
+        ];
+        $this->assertSame(array_keys(MeiboPerson::SOURCE_NAMES), array_keys($expected), '対応表の出所はすべて試す');
+        foreach ($expected as $code => $want) {
+            $this->assertSame($want, $ids(['source' => $code]), $code);
+            // PHP 側の判定も同じ答え
+            $php = MeiboPerson::whereIn('id', $all)->get()->filter(fn ($p) => MeiboPerson::sourcesInclude($p->source_versions, $code))->pluck('id')->sort()->values()->all();
+            $this->assertSame($want, $php, "PHP:{$code}");
+        }
+        // 出所なし＝NULL・空（空白や「/」だけも）
+        $this->assertSame([$p6, $p7, $p8], $ids(['source' => 'none']));
+
+        // 前からの値も受け付ける：r11＝G_R11、other＝R11 以外（出所なしも入る）
+        $this->assertSame([$p4], $ids(['source' => 'r11']));
+        $this->assertSame(array_values(array_diff($all, [$p4])), $ids(['source' => 'other']));
+
+        // 「該当N件をすべて選択」・ラベルの一括付与も同じ絞り込み
+        $this->assertEqualsCanonicalizing([$p3], $this->asManager()->getJson(route('admin.meibo.data.persons.ids', ['source' => 'C_R系']))->assertOk()->json('ids'));
+        $this->assertEqualsCanonicalizing([$p6, $p7, $p8], $this->asManager()->getJson(route('admin.meibo.data.persons.ids', ['source' => 'none']))->assertOk()->json('ids'));
+        $l = \App\Models\Meibo\MeiboLabel::create(['name' => '架空の印']);
+        $this->asManager()->getJson(route('admin.meibo.data.person-labels.bulk-preview', ['label' => $l->id, 'source' => 'H_R11妹']))
+            ->assertOk()->assertJsonPath('matched', 2);
+
+        // 表にない値（大文字小文字違い・知らないコード）は受け付けない
+        $this->asManager()->getJson(route('admin.meibo.data.persons.index', ['source' => 'c_r系']))->assertUnprocessable();
+        $this->asManager()->getJson(route('admin.meibo.data.persons.index', ['source' => 'X_未知']))->assertUnprocessable();
+    }
+
     public function test_paging_and_select_all_ids(): void
     {
         MeiboPerson::factory()->count(7)->create(['pref' => '福井県']);

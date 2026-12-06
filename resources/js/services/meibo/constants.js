@@ -66,6 +66,39 @@ export const parseSources = (sourceVersions) => [
 /** 出所コード 1 つ → 短い名前。知らないコードはコードのまま */
 export const sourceName = (code) => SOURCE_NAMES[code] || code;
 
+/** 出所の絞り込みで「出所なし」を表す値（サーバーの MeiboQuery::SOURCE_NONE と同じ） */
+export const SOURCE_NONE = 'none';
+
+/**
+ * 名簿一覧の「出所」の選択肢：すべて／各出所（SOURCE_NAMES の名前）／出所なし。値は出所コード（画面には名前だけ出す）
+ */
+export const sourceFilterOptions = () => [
+    { value: '', label: 'すべて' },
+    ...Object.entries(SOURCE_NAMES).map(([value, label]) => ({ value, label })),
+    { value: SOURCE_NONE, label: '出所なし' },
+];
+
+/**
+ * 出所の絞り込みの値 → 画面に出す名前。前からのリンクの値（r11＝R11成人名簿・other＝R11 以外）も受ける
+ */
+export const sourceFilterLabel = (value) => {
+    if (!value) return '';
+    if (value === SOURCE_NONE) return '出所なし';
+    if (value === 'r11') return SOURCE_NAMES[R11_SOURCE_CODE];
+    if (value === 'other') return 'R11 以外';
+    return sourceName(value);
+};
+
+/** 出所の絞り込みに合うか（サーバーの MeiboQuery::filtered と同じ判定。ダミーのデータで使う） */
+export const matchesSourceFilter = (sourceVersions, value) => {
+    if (!value) return true;
+    const codes = parseSources(sourceVersions);
+    if (value === SOURCE_NONE) return codes.length === 0;
+    if (value === 'r11') return codes.includes(R11_SOURCE_CODE);
+    if (value === 'other') return !codes.includes(R11_SOURCE_CODE);
+    return codes.includes(value);
+};
+
 /** 統合元版に R11 成人名簿（G_R11）を含むか */
 export const hasR11 = (sourceVersions) => parseSources(sourceVersions).includes(R11_SOURCE_CODE);
 

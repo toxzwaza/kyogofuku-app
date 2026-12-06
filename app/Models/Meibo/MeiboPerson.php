@@ -49,7 +49,7 @@ class MeiboPerson extends Model
 
     /**
      * 統合元版（"B_市単位/D_納品/G_R11" のような「/」区切り）→ コードの配列。
-     * 半角の空白は除き、空・重なりは捨てる。大文字小文字はそのまま（SQL の R11_SQL と同じ比べ方。画面の parseSources も同じ）
+     * 半角の空白は除き、空・重なりは捨てる。大文字小文字はそのまま（SQL の SOURCE_SQL と同じ比べ方。画面の parseSources も同じ）
      *
      * @return string[]
      */
@@ -75,18 +75,27 @@ class MeiboPerson extends Model
         ))));
     }
 
-    /** 統合元版に R11 成人名簿（G_R11）を含むか（「/」区切りの 1 つとして・大文字小文字も区別して比べる） */
+    /** 統合元版に出所コード $code を含むか（「/」区切りの 1 つとして・大文字小文字も区別して比べる） */
+    public static function sourcesInclude(?string $sourceVersions, string $code): bool
+    {
+        return in_array($code, self::parseSources($sourceVersions), true);
+    }
+
+    /** 統合元版に R11 成人名簿（G_R11）を含むか */
     public static function sourcesIncludeR11(?string $sourceVersions): bool
     {
-        return in_array(self::R11_SOURCE, self::parseSources($sourceVersions), true);
+        return self::sourcesInclude($sourceVersions, self::R11_SOURCE);
     }
 
     /**
-     * SQL で「出所に R11 を含む」を見る式。
+     * SQL で「出所に ? のコードを含む」を見る式（? には "/コード/" を渡す）。
      * LIKE は「_」が 1 文字の何でもに当たり、照合順序で大文字小文字も区別しないため使わない（g_r11・GxR11 を R11 とみてしまう）。
-     * 空白を除いた統合元版の前後に「/」を付け、バイト列として '/G_R11/' を探す
+     * 空白を除いた統合元版の前後に「/」を付け、バイト列として '/コード/' を探す（sourcesInclude と同じ判定）
      */
-    private const R11_SQL = "LOCATE(CAST('/" . self::R11_SOURCE . "/' AS BINARY), CAST(CONCAT('/', REPLACE(COALESCE(meibo_persons.source_versions, ''), ' ', ''), '/') AS BINARY)) > 0";
+    private const SOURCE_SQL = "LOCATE(CAST(? AS BINARY), CAST(CONCAT('/', REPLACE(COALESCE(meibo_persons.source_versions, ''), ' ', ''), '/') AS BINARY)) > 0";
+
+    /** SQL で「出所なし」（NULL・空・空白や「/」だけ）を見る式。parseSources が空になるときと同じ */
+    private const NO_SOURCE_SQL = "REPLACE(REPLACE(COALESCE(meibo_persons.source_versions, ''), ' ', ''), '/', '') = ''";
 
     /**
      * 浴衣きっかけ（R11成人名簿の「ゆかたきっかけ」列）の値。ラベル「浴衣きっかけ」の note に入る。
@@ -114,16 +123,28 @@ class MeiboPerson extends Model
         return $this->hasMany(MeiboDmLog::class, 'person_id');
     }
 
+    /** 出所にコード $code を含む人（sourcesInclude と同じ判定） */
+    public function scopeFromSource(Builder $q, string $code): Builder
+    {
+        return $q->whereRaw(self::SOURCE_SQL, ['/' . $code . '/']);
+    }
+
+    /** 出所がない人（source_versions が NULL か空） */
+    public function scopeWithoutSource(Builder $q): Builder
+    {
+        return $q->whereRaw(self::NO_SOURCE_SQL);
+    }
+
     /** 出所に R11 成人名簿を含む人（sourcesIncludeR11 と同じ判定） */
     public function scopeFromR11(Builder $q): Builder
     {
-        return $q->whereRaw(self::R11_SQL);
+        return $q->fromSource(self::R11_SOURCE);
     }
 
     /** 出所に R11 成人名簿を含まない人（出所なしもここに入る） */
     public function scopeNotFromR11(Builder $q): Builder
     {
-        return $q->whereRaw('NOT (' . self::R11_SQL . ')');
+        return $q->whereRaw('NOT (' . self::SOURCE_SQL . ')', ['/' . self::R11_SOURCE . '/']);
     }
 
     /** 付いているラベル（note はその人へのひとこと） */

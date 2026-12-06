@@ -32,7 +32,7 @@ return new class extends Migration
             $table->string('mobile', 20)->nullable();
             $table->string('guardian_name', 100)->nullable();
             $table->string('guardian_kana', 100)->nullable();
-            // 出所（"B_市単位/D_納品/G_R11" のような「/」区切り）。R11 の判定は MeiboPerson::R11_SQL
+            // 出所（"B_市単位/D_納品/G_R11" のような「/」区切り）。出所の判定は MeiboPerson::SOURCE_SQL
             $table->string('source_versions', 255)->nullable()->comment('統合元版');
             $table->unsignedSmallInteger('merge_count')->default(1)->comment('統合件数');
             $table->string('dm_status', 10)->default('送付可')->comment('送付可／未達／停止');

@@ -19,11 +19,25 @@ class MeiboQuery
         'guardian_name', 'dm_status', 'dm_note', 'source_versions', 'merge_count',
     ];
 
+    /** 出所の絞り込みで「出所なし」を表す値 */
+    public const SOURCE_NONE = 'none';
+
+    /**
+     * 出所の絞り込みで受け付ける値：出所コード（MeiboPerson::SOURCE_NAMES）・none（出所なし）・
+     * r11（＝G_R11。ダッシュボードの「R11成人名簿」の数字から来る）・other（R11 以外。地図の絞り込みで使う）
+     *
+     * @return string[]
+     */
+    public static function sourceFilterValues(): array
+    {
+        return [...array_keys(MeiboPerson::SOURCE_NAMES), self::SOURCE_NONE, 'r11', 'other'];
+    }
+
     /** キーワードで探す列 */
     private const KEYWORD_COLUMNS = ['name', 'kana', 'guardian_name', 'address', 'zip', 'tel', 'mobile'];
 
     /**
-     * 絞り込み：pref・seijin_year・status・source（r11／other）・labels（ラベルの id の配列。どれかが付いている人）・
+     * 絞り込み：pref・seijin_year・status・source（出所コード 1 つ／none＝出所なし／r11・other＝前からのリンク用）・labels（ラベルの id の配列。どれかが付いている人）・
      * q（キーワード。全角・半角スペースの違いは無視）
      */
     public function filtered(array $f): Builder
@@ -38,10 +52,15 @@ class MeiboQuery
         if (! empty($f['status'])) {
             $q->where('meibo_persons.dm_status', $f['status']);
         }
-        if (($f['source'] ?? '') === 'r11') {
+        $source = (string) ($f['source'] ?? '');
+        if ($source === self::SOURCE_NONE) {
+            $q->withoutSource();
+        } elseif ($source === 'r11') {
             $q->fromR11();
-        } elseif (($f['source'] ?? '') === 'other') {
+        } elseif ($source === 'other') {
             $q->notFromR11();
+        } elseif (isset(MeiboPerson::SOURCE_NAMES[$source])) {
+            $q->fromSource($source);
         }
         if (! empty($f['labels'])) {
             $q->withAnyLabel($f['labels']);
