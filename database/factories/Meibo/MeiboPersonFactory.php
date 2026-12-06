@@ -41,7 +41,7 @@ class MeiboPersonFactory extends Factory
 
     public const TOWNS = ['中央', '本町', '花園', '若葉町', '旭町', '緑ケ丘', '桜木町', '栄町'];
 
-    public const SOURCES = ['G_R07', 'G_R08', 'H_2023', 'H_2024', 'N_2025'];
+    public const SOURCES = ['A_旧', 'B_市単位', 'C_R系', 'D_納品', 'E_年度別', 'F_ガルミ'];
 
     private static int $seq = 0;
 

@@ -274,7 +274,7 @@ class MeiboYukataMarker
                 'zip' => self::digits($p->zip),
                 'addr_nums' => self::addrNums($p->address),
                 'tels' => $tels,
-                'r11' => in_array(MeiboPerson::R11_SOURCE, array_map('trim', explode('/', (string) $p->source_versions)), true),
+                'r11' => MeiboPerson::sourcesIncludeR11($p->source_versions),
                 'yukata' => array_key_exists($p->id, $notes) ? (string) $notes[$p->id] : null,
             ];
             $byName[self::nameKey($p->name)][] = (int) $p->id;

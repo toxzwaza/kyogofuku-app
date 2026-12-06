@@ -181,7 +181,7 @@ class MeiboYukataTest extends TestCase
         $weak = $this->person(['zip' => '910-0999', 'address' => '福井市別町9-9']);
         // 同じ氏名で電話だけ合う人が 2 人（R11 の人と R11 でない人）→ R11 の人に絞る
         $r11 = $this->person(['name' => '架空　凛', 'kana' => 'カクウ　リン', 'tel' => '0776-00-0002', 'zip' => '910-0100', 'address' => '福井市甲1']);
-        $notR11 = MeiboPerson::factory()->create(['name' => '架空　凛', 'kana' => 'カクウ　リン', 'tel' => '0776-00-0002', 'mobile' => null, 'zip' => '910-0200', 'address' => '福井市乙2', 'source_versions' => 'G_R07']);
+        $notR11 = MeiboPerson::factory()->create(['name' => '架空　凛', 'kana' => 'カクウ　リン', 'tel' => '0776-00-0002', 'mobile' => null, 'zip' => '910-0200', 'address' => '福井市乙2', 'source_versions' => 'B_市単位']);
         // 同じ氏名で電話だけ合う R11 の人が 2 人 → 決められないので付けない
         $amb1 = $this->person(['name' => '架空　結衣', 'kana' => 'カクウ　ユイ', 'tel' => '0776-00-0003', 'zip' => '910-0300', 'address' => '福井市丙3']);
         $amb2 = $this->person(['name' => '架空　結衣', 'kana' => 'カクウ　ユイ', 'tel' => '0776-00-0003', 'zip' => '910-0400', 'address' => '福井市丁4']);

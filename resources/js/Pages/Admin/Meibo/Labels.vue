@@ -22,7 +22,7 @@
                     <span class="text-sm text-brand-text-muted">件</span>
                 </div>
                 <div v-if="count" class="text-xs text-brand-text-muted">
-                    用紙 {{ num(sheets) }} 枚<template v-if="r11Count">・うち R11 成人名簿の人 {{ num(r11Count) }} 件</template>
+                    用紙 {{ num(sheets) }} 枚<template v-if="r11Count">・うち R11成人名簿の人 {{ num(r11Count) }} 件</template>
                 </div>
                 <div v-if="count" class="ml-auto flex flex-wrap gap-2">
                     <UiButton v-if="!api.isDummy" size="sm" variant="ghost" @click="exportOpen = true">

@@ -138,8 +138,9 @@ class MeiboCsvExportTest extends TestCase
         // ラベル：p1 に「浴衣きっかけ」（note＝きっかけ）と「架空の印」、p3 に「架空の印」
         $yukata = \App\Models\Meibo\MeiboLabel::create(['name' => \App\Models\Meibo\MeiboLabel::YUKATA]);
         $mark = \App\Models\Meibo\MeiboLabel::create(['name' => '架空の印']);
-        $p2 = MeiboPerson::factory()->create(['pref' => '岡山県', 'seijin_year' => 2030, 'kana' => 'ア']);
-        $p3 = MeiboPerson::factory()->create(['pref' => '福井県', 'seijin_year' => 2028, 'kana' => 'ウ']);
+        $p2 = MeiboPerson::factory()->create(['pref' => '岡山県', 'seijin_year' => 2030, 'kana' => 'ア', 'source_versions' => 'B_市単位/D_納品/X_未知', 'merge_count' => 3]);
+        $p3 = MeiboPerson::factory()->create(['pref' => '福井県', 'seijin_year' => 2028, 'kana' => 'ウ', 'source_versions' => null, 'merge_count' => 1]);
+        $p1->update(['source_versions' => 'E_年度別/G_R11/H_R11妹', 'merge_count' => 3]);
 
         \Illuminate\Support\Facades\DB::table('meibo_label_person')->insert([
             ['label_id' => $yukata->id, 'person_id' => $p1->id, 'note' => 'チラシ・SNS', 'created_at' => now()],
@@ -165,6 +166,10 @@ class MeiboCsvExportTest extends TestCase
         $this->assertSame(['', '', 'チラシ・SNS'], array_column(array_slice($rows, 1), 15));
         // ラベルは名前の順に「、」でつなぐ（付いていない人は空）
         $this->assertSame(['', '架空の印', '架空の印、浴衣きっかけ'], array_column(array_slice($rows, 1), 14));
+        // 出所は短い名前を「、」でつなぐ（知らないコードはそのまま・出所なしは空）。統合件数は別の列の数字
+        $this->assertSame(['市単位、納品、X_未知', '', '年度別、R11成人名簿、R11妹'], array_column(array_slice($rows, 1), 12));
+        $this->assertSame(['3', '1', '3'], array_column(array_slice($rows, 1), 13));
+        $this->assertStringNotContainsString('G_R11', $res->streamedContent());
         // 生年月日・性別は出ない
         $this->assertStringNotContainsString('2008-05-05', $res->streamedContent());
     }
@@ -317,7 +322,7 @@ class MeiboCsvExportTest extends TestCase
             WITH RECURSIVE seq (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < {$n} - 1)
             SELECT CONCAT('M8', LPAD(n, 5, '0')), '福井県', 2026 + n % 5, CONCAT('架空　', n), 'カクウ　ハナコ',
                    CONCAT('910-', LPAD(n % 10000, 4, '0')), CONCAT('福井市架空町', n % 50, '丁目', n % 30, '-', n % 20),
-                   CONCAT('0776-00-', LPAD(n % 10000, 4, '0')), '架空　一郎', 'G_R07/H_2024', 2, '送付可', '', NOW(), NOW()
+                   CONCAT('0776-00-', LPAD(n % 10000, 4, '0')), '架空　一郎', 'B_市単位/D_納品', 2, '送付可', '', NOW(), NOW()
             FROM seq
             SQL);
         $ids = DB::table('meibo_persons')->pluck('id')->map(fn ($v) => (int) $v)->all();

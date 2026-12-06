@@ -5,7 +5,7 @@
  * 実データは入れない。変更（DM 状態・テンプレート）はこのタブを開いている間だけ覚える。
  * 関数の形は dbAdapter.js と同じ。本物（この DB の meibo_* の表）につなぐときは env MEIBO_DATA_SOURCE=db にする。
  */
-import { DM_STATUSES, R11_SOURCE_CODE, hasR11, DEFAULT_LABEL_FORM } from './constants.js';
+import { DM_STATUSES, R11_SOURCE_CODE, R11_IMOUTO_SOURCE_CODE, hasR11, matchesSourceFilter, DEFAULT_LABEL_FORM } from './constants.js';
 
 // ---- 決まった種の乱数 ----
 function mulberry32(seed) {
@@ -54,7 +54,8 @@ const AREAS = [
     { pref: '石川県', city: '加賀市', zip: '922', lat: 36.3028, lng: 136.315, w: 2, tel: '0761' },
 ];
 const TOWNS = ['中央', '本町', '花園', '若葉町', '旭町', '緑ケ丘', '桜木町', '栄町'];
-const SOURCES = ['G_R07', 'G_R08', 'H_2023', 'H_2024', 'N_2025'];
+// 出所は本物の版コード（R11成人名簿・R11妹は下で足す）
+const SOURCES = ['A_旧', 'B_市単位', 'C_R系', 'D_納品', 'E_年度別', 'F_ガルミ'];
 const NOTES_MISS = ['宛先不明で返送', '転居先不明で返送', '受取拒否で返送'];
 const NOTES_STOP = ['ご家族から送付停止の依頼', '電話で停止の依頼'];
 
@@ -72,10 +73,11 @@ function buildPersons(n) {
         const [sur, surKana] = pick(SURNAMES);
         const [given, givenKana] = pick(GIVEN);
         const seijinYear = 2026 + Math.floor(rand() * 5); // 2026〜2030
-        // 出所：福井の令和11年（2029）成人は R11 成人名簿にも載っている人が多い
-        const sources = new Set([pick(SOURCES)]);
+        // 出所：福井の令和11年（2029）成人は R11成人名簿・R11妹にも載っている人が多い。出所なしの人も少しいる
+        const sources = new Set(rand() < 0.03 ? [] : [pick(SOURCES)]);
         if (rand() < 0.25) sources.add(pick(SOURCES));
         if (area.pref === '福井県' && seijinYear === 2029 && rand() < 0.7) sources.add(R11_SOURCE_CODE);
+        if (area.pref === '福井県' && seijinYear === 2029 && rand() < 0.1) sources.add(R11_IMOUTO_SOURCE_CODE);
         const r = rand();
         const status = r < 0.86 ? '送付可' : r < 0.94 ? '未達' : '停止';
         const hasTel = rand() < 0.55;
@@ -95,7 +97,7 @@ function buildPersons(n) {
             dm_status: status,
             dm_note: status === '未達' ? pick(NOTES_MISS) : status === '停止' ? pick(NOTES_STOP) : '',
             source_versions: [...sources].join('/'),
-            merge_count: sources.size,
+            merge_count: Math.max(1, sources.size),
             labels: [],
             lat: area.lat + ((townIdx % 4) - 1.5) * 0.012,
             lng: area.lng + (Math.floor(townIdx / 4) - 0.5) * 0.016,
@@ -147,8 +149,7 @@ function filterPersons(f = {}) {
         if (f.pref && p.pref !== f.pref) return false;
         if (f.seijin_year && String(p.seijin_year) !== String(f.seijin_year)) return false;
         if (f.status && p.dm_status !== f.status) return false;
-        if (f.source === 'r11' && !hasR11(p.source_versions)) return false;
-        if (f.source === 'other' && hasR11(p.source_versions)) return false;
+        if (!matchesSourceFilter(p.source_versions, f.source)) return false;
         if (q) {
             const hay = [p.name, p.kana, p.guardian_name, p.address, p.zip, p.tel, p.mobile].join(' ');
             // 全角・半角スペースの違いは無視する

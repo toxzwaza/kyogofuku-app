@@ -774,7 +774,7 @@ class MeiboController extends Controller
             'pref' => ['nullable', 'string', 'max:10'],
             'seijin_year' => ['nullable', 'integer', 'between:1900,2200'],
             'status' => ['nullable', Rule::in(MeiboPerson::STATUSES)],
-            'source' => ['nullable', Rule::in(['r11', 'other'])],
+            'source' => ['nullable', Rule::in(MeiboQuery::sourceFilterValues())],
             'q' => ['nullable', 'string', 'max:100'],
             // ラベルの id（配列か「,」区切り）。どれかが付いている人
             'labels' => ['nullable'],

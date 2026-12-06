@@ -1,27 +1,33 @@
 <template>
-    <span class="inline-flex flex-wrap items-center gap-1">
-        <UiBadge v-if="r11" variant="accent" size="sm" title="R11 成人名簿（G_R11）から取り込んだ人">R11</UiBadge>
-        <span v-if="others" class="text-[11px] text-brand-text-subtle tabular-nums" :title="sourceVersions">
-            {{ others }}<template v-if="mergeCount > 1">×{{ mergeCount }}</template>
-        </span>
+    <span class="inline-flex flex-wrap items-center gap-1" :title="sourceVersions || '出所なし'">
+        <template v-for="s in items" :key="s.code">
+            <UiBadge v-if="s.code === R11_SOURCE_CODE" variant="accent" size="sm">{{ s.name }}</UiBadge>
+            <UiBadge v-else-if="s.code === R11_IMOUTO_SOURCE_CODE" variant="primary" size="sm">{{ s.name }}</UiBadge>
+            <span v-else class="text-[11px] text-brand-text-muted whitespace-nowrap">{{ s.name }}</span>
+        </template>
+        <span v-if="mergeCount > 1" class="text-[11px] text-brand-text-subtle tabular-nums whitespace-nowrap">統合 {{ mergeCount }}件</span>
     </span>
 </template>
 
 <script setup>
 import { computed } from 'vue';
 import { UiBadge } from '@/Components/UI';
-import { parseSources, R11_SOURCE_CODE } from '@/services/meibo/constants.js';
+import { parseSources, sourceName, R11_SOURCE_CODE, R11_IMOUTO_SOURCE_CODE } from '@/services/meibo/constants.js';
 
-/** 統合元版（出所）。R11 成人名簿を含む人は「R11」のバッジを出す（浴衣きっかけなどはラベル＝PersonLabelChip） */
+/**
+ * 出所（統合元版）を短い名前で見せる。R11成人名簿・R11妹はバッジ、ほかは小さな文字。
+ * 知らないコードはコードのまま、出所なしは何も出さない。統合件数（何件の元の行を 1 人にまとめたか）は「統合 N件」で別に出す。
+ * 元のコードは title（マウスを載せたとき）で見られる
+ */
 const props = defineProps({
     sourceVersions: { type: String, default: '' },
     mergeCount: { type: Number, default: 1 },
 });
 
-const sources = computed(() => parseSources(props.sourceVersions));
-const r11 = computed(() => sources.value.includes(R11_SOURCE_CODE));
-// 残りは系統の頭文字だけ（G_R07 → G）。元の名簿管理システムの「版」と同じ見せ方
-const others = computed(() =>
-    [...new Set(sources.value.filter((s) => s !== R11_SOURCE_CODE).map((s) => s.split('_')[0]))].join('/'),
-);
+const items = computed(() => {
+    const seen = new Set();
+    return parseSources(props.sourceVersions)
+        .map((code) => ({ code, name: sourceName(code) }))
+        .filter((s) => (seen.has(s.name) ? false : seen.add(s.name)));
+});
 </script>

@@ -129,7 +129,7 @@ class MeiboImporter
                     continue;
                 }
                 $seen[$row['master_code']] = $lineNo;
-                if (MeiboPerson::R11_SOURCE && in_array(MeiboPerson::R11_SOURCE, explode('/', (string) ($row['source_versions'] ?? '')), true)) {
+                if (MeiboPerson::sourcesIncludeR11($row['source_versions'] ?? null)) {
                     $stat['r11']++;
                 }
                 $buf[$row['master_code']] = $row;
@@ -205,7 +205,7 @@ class MeiboImporter
                 if (($row['dm_note'] ?? '') !== '') {
                     $stat['with_note']++;
                 }
-                if (in_array(MeiboPerson::R11_SOURCE, explode('/', (string) ($row['source_versions'] ?? '')), true)) {
+                if (MeiboPerson::sourcesIncludeR11($row['source_versions'] ?? null)) {
                     $stat['r11']++;
                 }
                 $inserts[] = $this->onlyRoster($row) + [
