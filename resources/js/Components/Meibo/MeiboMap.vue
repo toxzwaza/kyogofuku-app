@@ -62,7 +62,7 @@ const VIEWS = [
 ];
 const SOURCE_OPTIONS = [
     { value: '', label: '出所：すべて' },
-    { value: 'r11', label: 'R11 成人名簿' },
+    { value: 'r11', label: 'R11成人名簿' },
     { value: 'other', label: 'R11 以外' },
 ];
 // 名簿管理システムの MapBlock と同じ色の段階

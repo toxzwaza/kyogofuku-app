@@ -113,7 +113,7 @@ class MeiboDataTest extends TestCase
     public function test_filters_by_pref_year_status_source_and_keyword(): void
     {
         $a = MeiboPerson::factory()->r11()->create(['name' => '山田　花子', 'kana' => 'ヤマダ　ハナコ']);
-        $b = MeiboPerson::factory()->create(['pref' => '岡山県', 'seijin_year' => 2027, 'name' => '佐藤　美咲', 'source_versions' => 'G_R07/H_2024']);
+        $b = MeiboPerson::factory()->create(['pref' => '岡山県', 'seijin_year' => 2027, 'name' => '佐藤　美咲', 'source_versions' => 'B_市単位/D_納品']);
         $c = MeiboPerson::factory()->status('停止', '電話で停止の依頼')->create(['pref' => '福井県', 'seijin_year' => 2029, 'name' => '鈴木　結衣', 'source_versions' => 'G_R110']);
 
         $ids = fn (array $q) => collect($this->asManager()->getJson(route('admin.meibo.data.persons.index', $q))->assertOk()->json('items'))->pluck('id')->sort()->values()->all();
@@ -121,9 +121,17 @@ class MeiboDataTest extends TestCase
         $this->assertSame([$b->id], $ids(['pref' => '岡山県']));
         $this->assertSame([$a->id, $c->id], $ids(['seijin_year' => 2029]));
         $this->assertSame([$c->id], $ids(['status' => '停止']));
-        // 出所は「/」区切りの 1 つとして見る（G_R110 は R11 ではない）
-        $this->assertSame([$a->id], $ids(['source' => 'r11']));
-        $this->assertSame([$b->id, $c->id], $ids(['source' => 'other']));
+        // 出所は「/」区切りの 1 つとして、大文字小文字も区別して見る（G_R110・g_r11・GxR11 は R11 ではない。出所なしは「R11 以外」）
+        $d = MeiboPerson::factory()->create(['pref' => '石川県', 'seijin_year' => 2026, 'source_versions' => 'g_r11']);
+        $e = MeiboPerson::factory()->create(['pref' => '石川県', 'seijin_year' => 2026, 'source_versions' => 'A_旧/GxR11']);
+        $f = MeiboPerson::factory()->create(['pref' => '石川県', 'seijin_year' => 2026, 'source_versions' => null]);
+        $g = MeiboPerson::factory()->create(['pref' => '石川県', 'seijin_year' => 2026, 'source_versions' => 'B_市単位/ G_R11 /H_R11妹']);
+        $this->assertSame([$a->id, $g->id], $ids(['source' => 'r11']));
+        $this->assertSame([$b->id, $c->id, $d->id, $e->id, $f->id], $ids(['source' => 'other']));
+        // PHP 側の判定（取り込み・浴衣の突き合わせで使う）も同じ答え
+        foreach ([$a, $b, $c, $d, $e, $f, $g] as $p) {
+            $this->assertSame(in_array($p->id, [$a->id, $g->id], true), $p->fresh()->hasR11(), (string) $p->source_versions);
+        }
         // キーワード：全角・半角スペースの違いは無視
         $this->assertSame([$a->id], $ids(['q' => '山田 花子']));
         $this->assertSame([$a->id], $ids(['q' => 'ヤマダハナコ']));

@@ -55,7 +55,7 @@ class MeiboImportTest extends TestCase
         return $over + [
             '統合ID' => $code, '都道府県' => '福井県', '成人式年' => '2029', '生年度' => '2008', '本人氏名' => '架空　花子',
             '本人フリガナ' => 'カクウ　ハナコ', '生年月日' => '2008/05/01', '性別' => '女', '郵便番号' => '910-0001',
-            '住所' => '福井市架空町1-2-3', '固定電話' => '0776-00-0000', '保護者氏名' => '架空　一郎', '統合元版' => 'G_R07', '統合件数' => '1',
+            '住所' => '福井市架空町1-2-3', '固定電話' => '0776-00-0000', '保護者氏名' => '架空　一郎', '統合元版' => 'B_市単位', '統合件数' => '1',
         ];
     }
 
@@ -68,13 +68,13 @@ class MeiboImportTest extends TestCase
 
     public function test_dry_run_counts_without_writing(): void
     {
-        $keep = MeiboPerson::factory()->create(['master_code' => 'M000001', 'name' => '架空　花子', 'kana' => 'カクウ　ハナコ', 'pref' => '福井県', 'seijin_year' => 2029, 'birth_fy' => 2008, 'birth_date' => '2008-05-01', 'gender' => '女', 'zip' => '910-0001', 'address' => '福井市架空町1-2-3', 'tel' => '0776-00-0000', 'mobile' => null, 'guardian_name' => '架空　一郎', 'guardian_kana' => null, 'source_versions' => 'G_R07', 'merge_count' => 1]);
+        $keep = MeiboPerson::factory()->create(['master_code' => 'M000001', 'name' => '架空　花子', 'kana' => 'カクウ　ハナコ', 'pref' => '福井県', 'seijin_year' => 2029, 'birth_fy' => 2008, 'birth_date' => '2008-05-01', 'gender' => '女', 'zip' => '910-0001', 'address' => '福井市架空町1-2-3', 'tel' => '0776-00-0000', 'mobile' => null, 'guardian_name' => '架空　一郎', 'guardian_kana' => null, 'source_versions' => 'B_市単位', 'merge_count' => 1]);
         $change = MeiboPerson::factory()->create(['master_code' => 'M000002']);
         MeiboPerson::factory()->create(['master_code' => 'M000099']); // CSV に無い
         $file = $this->masterCsv([
             $this->row('M000001'),
             $this->row('M000002', ['住所' => '福井市架空町9-9']),
-            $this->row('M000003', ['統合元版' => 'G_R07/G_R11', 'DM備考' => '架空の備考']),
+            $this->row('M000003', ['統合元版' => 'B_市単位/G_R11', 'DM備考' => '架空の備考']),
             $this->row('', []),
             $this->row('M000004', ['生年月日' => '2008/13/40']),
         ]);
@@ -181,7 +181,7 @@ class MeiboImportTest extends TestCase
         file_put_contents($persons, implode("\n", [
             "id\tmaster_code\tpref\tseijin_year\tbirth_fy\tname\tkana\tbirth_date\tgender\tzip\taddress\ttel\tmobile\tguardian_name\tguardian_kana\tsource_versions\tmerge_count\tdm_status\tdm_note",
             "501\tM000001\t福井県\t2029\t2008\t架空　花子\tカクウ　ハナコ\t2008-05-01\t女\t910-0001\t福井市架空町1\tNULL\tNULL\tNULL\tNULL\tG_R11\t2\t停止\t架空の停止",
-            "502\tM000002\t石川県\t2030\t2009\t架空　美咲\tNULL\tNULL\tNULL\t920-0001\t金沢市架空町2\tNULL\t090-0000-0000\tNULL\tNULL\tG_R07\t1\t送付可\t",
+            "502\tM000002\t石川県\t2030\t2009\t架空　美咲\tNULL\tNULL\tNULL\t920-0001\t金沢市架空町2\tNULL\t090-0000-0000\tNULL\tNULL\tB_市単位\t1\t送付可\t",
         ]) . "\n");
         $logs = $this->tmp . '/dm_logs.csv';
         file_put_contents($logs, "id,person_id,old_status,new_status,note,changed_at\n1,501,送付可,停止,架空の停止,2026-01-02 03:04:05\n2,999,送付可,未達,,2026-01-03 00:00:00\n");

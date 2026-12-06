@@ -3,6 +3,7 @@
 namespace App\Services\Meibo;
 
 use App\Models\Meibo\MeiboLabel;
+use App\Models\Meibo\MeiboPerson;
 use App\Support\CsvCell;
 use Illuminate\Support\Facades\DB;
 
@@ -212,6 +213,8 @@ class MeiboCsvExport
             'addressee_kana' => $toGuardian ? '' : $s($r->kana),
             'tantou' => $this->tantou,
             'merge_count' => (string) (int) $r->merge_count,
+            // 出所は短い名前（「、」区切り）。知らないコードはコードのまま、出所なしは空
+            'source_versions' => MeiboPerson::sourceLabel($r->source_versions),
             // 付いているラベルの名前を「、」でつなぐ（ラベル名の順）
             'labels' => implode('、', array_column($r->labels ?? [], 'name')),
             // ラベル「浴衣きっかけ」の note（きっかけの値）。付いていない人は空

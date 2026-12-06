@@ -293,7 +293,7 @@ const exportOpen = ref(false);
 
 // labels はラベルの id を「,」でつないだ文字（URL にもそのまま残す）
 const FILTER_KEYS = ['pref', 'seijin_year', 'status', 'source', 'labels', 'q'];
-const SOURCE_LABELS = { r11: 'R11 成人名簿の人', other: 'R11 以外' };
+const SOURCE_LABELS = { r11: 'R11成人名簿の人', other: 'R11 以外' };
 
 // 絞り込みは URL の ?pref=… にも残す（戻る・共有で同じ条件になる）
 const initial = (() => {
@@ -316,7 +316,7 @@ const yearOptions = computed(() => [
 const statusOptions = computed(() => [{ value: '', label: 'すべて' }, ...opts.value.statuses]);
 const sourceOptions = [
     { value: '', label: 'すべて' },
-    { value: 'r11', label: 'R11 成人名簿の人' },
+    { value: 'r11', label: 'R11成人名簿の人' },
     { value: 'other', label: 'R11 以外' },
 ];
 

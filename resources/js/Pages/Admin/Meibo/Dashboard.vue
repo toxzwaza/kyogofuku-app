@@ -154,7 +154,7 @@ const cards = computed(() => {
             iconBg: STATUS_STYLE[st].iconBg,
             href: listHref({ status: st }),
         })),
-        { key: 'r11', title: 'R11 成人名簿', value: s?.r11 ?? 0, share: share(s?.r11 ?? 0), icon: Sparkles, tone: 'text-brand-accent', iconBg: 'bg-ai-50 dark:bg-ai-900', href: listHref({ source: 'r11' }) },
+        { key: 'r11', title: 'R11成人名簿', value: s?.r11 ?? 0, share: share(s?.r11 ?? 0), icon: Sparkles, tone: 'text-brand-accent', iconBg: 'bg-ai-50 dark:bg-ai-900', href: listHref({ source: 'r11' }) },
     ];
 });
 
