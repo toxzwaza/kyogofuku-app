@@ -68,5 +68,7 @@ class Kernel extends HttpKernel
         'signed' => \App\Http\Middleware\ValidateSignature::class,
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
+        // 店舗グループの確認（{customer}・{reservation} を受け取る管理画面のルート。権限機能 段階2）
+        'shop.group' => \App\Http\Middleware\EnsureShopGroupAccess::class,
     ];
 }

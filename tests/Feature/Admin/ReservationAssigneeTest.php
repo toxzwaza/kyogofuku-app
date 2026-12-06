@@ -43,6 +43,8 @@ class ReservationAssigneeTest extends TestCase
             'phone' => '000',
         ]);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach($shop->id);
         $this->actingAs($user)
             ->patch(route('admin.reservations.assignee.update', $reservation), [
                 'admin_assignee' => '岡F',

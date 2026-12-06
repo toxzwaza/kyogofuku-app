@@ -2536,11 +2536,13 @@
                                     class="flex justify-between items-center border-b border-gray-200 pb-2 last:border-b-0 last:pb-0"
                                 >
                                     <Link
+                                        v-if="canManageShop"
                                         :href="route('admin.shops.edit', item.shop.id)"
                                         class="text-sm font-medium text-indigo-600 hover:text-indigo-900"
                                     >
                                         {{ item.shop.name }}
                                     </Link>
+                                    <span v-else class="text-sm font-medium text-gray-800">{{ item.shop.name }}</span>
                   <span class="text-sm text-gray-600"
                     >{{ item.reservation_count }}件</span
                   >
@@ -2596,7 +2598,8 @@ const { isLegacy } = useUiVersion();
 const layoutComponent = computed(() => isLegacy.value ? AuthenticatedLayoutLegacy : AuthenticatedLayout);
 import DigitalClock from "@/Components/DigitalClock.vue";
 import ActionButton from "@/Components/ActionButton.vue";
-import { Head, Link, router } from "@inertiajs/vue3";
+import { Head, Link, router, usePage } from "@inertiajs/vue3";
+import { canSeeNav } from "@/composables/useAdminNav.js";
 import StatCard from "../Components/StatCard.vue";
 import TrendChart from "../Components/TrendChart.vue";
 import FullCalendar from "@fullcalendar/vue3";
@@ -2655,6 +2658,9 @@ const props = defineProps({
   attendanceManualUrl: String,
   attendanceManualUrlManager: String,
 });
+
+// 店舗の編集へのリンクは「店舗の管理」の権限がある人だけ（サーバー側でも止めている）
+const canManageShop = computed(() => canSeeNav(usePage().props.auth?.user, "shop.manage"));
 
 const todayStr = () => formatDateInputValueJa(new Date().toISOString());
 

@@ -77,7 +77,9 @@ class EventReservationExportController extends Controller
 
         $shops = Shop::orderBy('name')->get(['id', 'name']);
 
+        // 店舗グループの確認（権限機能 段階2）：見えるイベントだけ選べる
         $events = Event::with('shops:id')
+            ->visibleTo($request->user())
             ->orderByDesc('start_at')
             ->orderByDesc('id')
             ->get(['id', 'title', 'form_type', 'start_at', 'end_at'])
@@ -100,6 +102,7 @@ class EventReservationExportController extends Controller
             // UTM sources for the selected events (dynamic options)
             $utmSources = EventReservation::query()
                 ->whereIn('event_id', $filters['event_ids'])
+                ->whereIn('event_id', Event::visibleTo($request->user())->select('id'))
                 ->selectRaw('utm_source, COUNT(*) as cnt')
                 ->groupBy('utm_source')
                 ->orderByDesc('cnt')
@@ -247,8 +250,10 @@ class EventReservationExportController extends Controller
      */
     private function buildQuery(array $filters, bool $ignoreStatus = false)
     {
+        // 店舗グループの確認（権限機能 段階2）：他グループのイベントの ID を送っても、見えるイベントの予約だけにする
         $query = EventReservation::query()
-            ->whereIn('event_id', $filters['event_ids']);
+            ->whereIn('event_id', $filters['event_ids'])
+            ->whereIn('event_id', Event::visibleTo(auth()->user())->select('id'));
 
         if (!$ignoreStatus && !empty($filters['statuses'])) {
             $query->whereIn('status', $filters['statuses']);

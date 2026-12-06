@@ -13,7 +13,7 @@
                     検索
                 </UiButton>
                 <!-- CSV出力：バッジは現在の絞り込み結果（＝出力対象）の件数 -->
-                <UiButton variant="ghost" @click="openExportModal">
+                <UiButton v-if="canExport" variant="ghost" @click="openExportModal">
                     <template #leading><Download :size="14" /></template>
                     CSV出力
                     <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold leading-none text-white tabular-nums">
@@ -1112,8 +1112,12 @@ import { SEIJIN_PREPARATION_VENUE_OPTIONS } from '@/constants/seijinPreparationV
 import { buildCustomerFilterChips, countChipsByTab } from '@/composables/useCustomerFilterChips.js';
 import { useDebounceFn } from '@/composables/useDebounceFn.js';
 import { useScrollLock } from '@/composables/useScrollLock.js';
-import { Head, Link, useForm, router } from '@inertiajs/vue3';
+import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
+import { canSeeNav } from '@/composables/useAdminNav.js';
 import axios from 'axios';
+
+// 顧客 CSV は「顧客・予約の出力」の権限がある人だけ（サーバー側でも止めている）
+const canExport = computed(() => canSeeNav(usePage().props.auth?.user, 'customer.export'));
 
 const props = defineProps({
     customers: Object,

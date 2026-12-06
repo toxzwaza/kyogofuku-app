@@ -43,6 +43,8 @@ class LineContactUnlinkTest extends TestCase
             'sent_by_user_id' => null,
         ]);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach($shop->id);
         $response = $this->actingAs($user)->delete(
             '/admin/customers/'.$customer->id.'/line/contacts/'.$contact->id
         );
@@ -82,6 +84,8 @@ class LineContactUnlinkTest extends TestCase
             'label' => '本人',
         ]);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach($shop->id);
         $response = $this->actingAs($user)->delete(
             '/admin/reservations/'.$reservation->id.'/line/contacts/'.$contact->id
         );

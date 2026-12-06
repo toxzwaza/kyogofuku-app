@@ -22,6 +22,8 @@ class CustomerResponsibleShopTest extends TestCase
             'shop_id' => $shopA->id,
         ]);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach([$shopA->id, $shopB->id]);
         $this->actingAs($user)
             ->patch(route('admin.customers.update-responsible-shop', $customer), [
                 'shop_id' => $shopB->id,
@@ -40,6 +42,8 @@ class CustomerResponsibleShopTest extends TestCase
             'shop_id' => $shop->id,
         ]);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach($shop->id);
         $this->actingAs($user)
             ->patch(route('admin.customers.update-responsible-shop', $customer), [
                 'shop_id' => null,
