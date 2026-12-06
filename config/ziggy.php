@@ -7,7 +7,6 @@ return [
         'guest' => [
             'login',
             'logout',
-            'register',
             'password.*',       // request/email/reset/store/update/confirm
             'verification.*',
             'device.*',         // 端末登録（Auth画面が使用）
