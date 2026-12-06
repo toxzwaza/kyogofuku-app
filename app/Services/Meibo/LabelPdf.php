@@ -36,6 +36,17 @@ class LabelPdf
     private const RULE = [189, 189, 189]; // #bdbdbd 区切り線
     private const GUIDE = [216, 216, 216]; // #d8d8d8 面の枠（位置合わせ用）
 
+    /**
+     * 差出人の〒・住所・会社名と担当名を、labels.py の位置から何 mm 上げるか。
+     * 実物で下端ぎりぎりに印字されていたため 1mm 上げる（お店の要望）。
+     * 区切り線と「差出人」の文字は、すぐ上の「ご家族様」と近づかないよう動かさない。
+     */
+    public const SENDER_LIFT = 1.0;
+
+    /** 差出人の各行のベースライン（面の上端から mm） */
+    public const SENDER_ADDRESS_Y = 44.7 - self::SENDER_LIFT;
+    public const SENDER_COMPANY_Y = 49.0 - self::SENDER_LIFT;
+
     public const DEFAULT_SENDER = [
         'zip' => '918-8015',
         'address' => '福井県福井市花堂南1-2-1',
@@ -177,12 +188,12 @@ class LabelPdf
         $pdf->setLineWidth(self::pt(0.5));
         $pdf->Line($X(3.0), $Y(40.6), $X(83.4), $Y(40.6));
         $this->text(self::GO, 6.2, self::SUB, $X(3.0), $Y(39.7), '差出人');
-        $this->text(self::GO, 7.4, self::INK, $X(3.0), $Y(44.7), '〒' . $this->sender['zip'] . '　' . $this->sender['address']);
-        $this->text(self::GO, 8.4, self::INK, $X(3.0), $Y(49.0), (string) $this->sender['company']);
+        $this->text(self::GO, 7.4, self::INK, $X(3.0), $Y(self::SENDER_ADDRESS_Y), '〒' . $this->sender['zip'] . '　' . $this->sender['address']);
+        $this->text(self::GO, 8.4, self::INK, $X(3.0), $Y(self::SENDER_COMPANY_Y), (string) $this->sender['company']);
 
         // ===== 担当名（任意・右下）=====
         if ($this->tantou !== '') {
-            $this->text(self::GO, 7.6, self::SUB, $X(83.4), $Y(49.0), '担当：' . $this->tantou, 'R');
+            $this->text(self::GO, 7.6, self::SUB, $X(83.4), $Y(self::SENDER_COMPANY_Y), '担当：' . $this->tantou, 'R');
         }
     }
 
