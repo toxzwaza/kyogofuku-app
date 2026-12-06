@@ -7,7 +7,7 @@ use App\Models\Meibo\MeiboPerson;
 use Illuminate\Support\Facades\DB;
 
 /**
- * R11成人名簿で DM が届かなかった人を「未達」にする（meibo:mark-r11-mitatsu の中身）。
+ * R11成人名簿で DM が届かなかった人を「未達」に、受け取りを拒否した人を「停止」にする（meibo:mark-r11-mitatsu の中身）。
  *
  * R11成人名簿.csv（Shift-JIS）の4列目（見出しは空欄。氏名の右・〒の左）に、お店が DM 未達の人へ「!」を付けている。
  * この列は統合（名簿管理システム scripts/build_master.py の read_r11）で読んでいないので、名簿の人と突き合わせ直す。
@@ -19,23 +19,31 @@ use Illuminate\Support\Facades\DB;
  *  - 候補と 電話・郵便・住所（番地の数字の並び）・フリガナ を比べ、「電話が一致」か「2項目以上一致」なら同じ人
  *  - 同じ人が2人以上なら、一番強く一致した人（電話の一致 → 一致した項目の数）。それでも並べば決めない
  *
- * 値の扱い：
- *  - 「!」だけの行 → 未達にする対象
- *  - 「!」で始まり後ろに文字がある行（例「!R8.07受取拒否」）→ 書き換えず、別に報告する（扱いが決まっていないため）
- *  - それ以外の値 → 書き換えず、件数だけ数える
+ * 4列目の値の扱い（2026-12-06 村上さん決定）：
+ *  - 「!」だけ → 未達にする。今「送付可」の人だけ（「未達」「停止」は変えない）。DM 備考が空なら NOTE を入れる
+ *  - 「!」で始まり「受取拒否」を含む（例「!R8.07受取拒否」）→ 停止にする。今「送付可」か「未達」の人だけ（「停止」は変えない）。
+ *    DM 備考には「R11成人名簿で受取拒否（印の文字そのまま）」を、空なら入れ、あれば末尾に「／」区切りで足す（同じ文があれば足さない）
+ *  - 「!」で始まるそれ以外 → 書き換えず、別に報告する（扱いが決まっていないため）
+ *  - 「!」で始まらない値 → 書き換えず、件数だけ数える
+ *  - 同じ人に未達の行と受取拒否の行の両方が当たったら、停止にする（強いほう）
  *
- * 書き換え（$write のときだけ）：今の DM 状態が「送付可」の人だけを「未達」にする。
- *  - 「未達」の人はそのまま（何度流しても同じ結果）。「停止」の人は止めている理由を消さないよう変えない
- *  - DM 備考が空なら NOTE を入れる（あれば今の備考のまま）
- *  - 画面で変えたときと同じく、変更履歴（meibo_dm_logs）を 1 人 1 行残す。誰が変えたかは空（コマンドのため）
- * 画面・ログに氏名・住所・電話は出さない（件数・CSV の行番号・統合ID だけ）。
+ * 書き換えは $write のときだけ。画面で変えたときと同じく変更履歴（meibo_dm_logs）を 1 人 1 行残す（誰が変えたかは空）。
+ * 何度流しても同じ結果。画面・ログに氏名・住所・電話は出さない（件数・CSV の行番号・統合ID だけ）。
  */
 class MeiboR11MitatsuMarker
 {
     public const STATUS = '未達';
 
-    /** DM 備考が空のときに入れる文 */
+    public const STOP_STATUS = '停止';
+
+    /** 未達にする人の DM 備考が空のときに入れる文 */
     public const NOTE = 'R11成人名簿で未達（!）';
+
+    /** 受取拒否の印に含まれる文字 */
+    public const REFUSE_WORD = '受取拒否';
+
+    /** DM 備考の列の長さ */
+    private const NOTE_MAX = 255;
 
     /** R11成人名簿.csv の列（0 始まり）。見出し：No., ﾌﾘｶﾞﾅ, 氏名, (空欄＝未達の印), 〒, 住所１, 住所２, TEL., TEL3., … */
     private const COL_NO = 0;
@@ -60,9 +68,28 @@ class MeiboR11MitatsuMarker
 
     public const WHY_WEAK = '氏名は合うが一致が1項目以下';
 
+    /** 受取拒否の人の DM 備考に入れる文（印の文字はそのまま） */
+    public static function refuseNote(string $mark): string
+    {
+        return 'R11成人名簿で受取拒否（' . $mark . '）';
+    }
+
+    /** 受取拒否の文を今の備考に足した結果（空なら文だけ・同じ文があればそのまま・あれば「／」で足す） */
+    public static function appendNote(string $current, string $add): string
+    {
+        if ($current === '') {
+            return $add;
+        }
+        if (str_contains($current, $add)) {
+            return $current;
+        }
+
+        return $current . '／' . $add;
+    }
+
     /**
-     * @return array{stat: array, unmatched: array, ambiguous: array, special: array}
-     *   unmatched・ambiguous・special は行ごと（row＝CSV の行番号（見出しが 1 行目）・no＝No. 列・統合ID など。氏名などは入れない）
+     * @return array{stat: array, unmatched: array, ambiguous: array, special: array, refuse: array}
+     *   一覧は行ごと（row＝CSV の行番号（見出しが 1 行目）・no＝No. 列・統合ID など。氏名などは入れない）
      */
     public function run(string $path, bool $write): array
     {
@@ -75,7 +102,8 @@ class MeiboR11MitatsuMarker
 
         $stat = [
             'csv_rows' => $csv['csv_rows'],
-            'target_rows' => 0,
+            'target_rows' => count($csv['targets']),
+            'refuse_rows' => count($csv['refuse']),
             'special_rows' => count($csv['special']),
             'other_values' => $csv['other_values'],
             'matched' => 0,
@@ -90,21 +118,30 @@ class MeiboR11MitatsuMarker
             'kept_stopped' => 0,
             'note_filled' => 0,
             'changed' => 0,
+            'refuse_matched' => 0,
+            'refuse_persons' => 0,
+            'to_stop' => 0,
+            'already_stopped' => 0,
+            'stopped' => 0,
+            'note_too_long' => 0,
         ];
 
         $unmatched = [];
         $ambiguous = [];
+        $refuseList = [];
+        // 人ごとにすること（mitatsu か stop。stop が勝つ）
         $plan = [];
-        foreach ($csv['targets'] as $it) {
-            $stat['target_rows']++;
+        $refuseMark = [];
+        foreach ([...$csv['targets'], ...$csv['refuse']] as $it) {
+            $isRefuse = $it['kind'] === 'refuse';
             $m = $this->match($it, $byName, $persons);
             if ($m['why'] !== null) {
                 if ($m['why'] === 'ambiguous') {
                     $stat['ambiguous']++;
-                    $ambiguous[] = ['row' => $it['row'], 'no' => $it['no'], 'codes' => $m['codes']];
+                    $ambiguous[] = ['row' => $it['row'], 'no' => $it['no'], 'codes' => $m['codes'], 'refuse' => $isRefuse];
                 } else {
                     $stat['unmatched'][$m['why']]++;
-                    $unmatched[] = ['row' => $it['row'], 'no' => $it['no'], 'why' => $m['why']];
+                    $unmatched[] = ['row' => $it['row'], 'no' => $it['no'], 'why' => $m['why'], 'refuse' => $isRefuse];
                 }
 
                 continue;
@@ -113,23 +150,47 @@ class MeiboR11MitatsuMarker
             if ($m['narrowed']) {
                 $stat['narrowed_by_hits']++;
             }
-            if (isset($plan[$m['id']])) {
+            $id = $m['id'];
+            if ($isRefuse) {
+                $stat['refuse_matched']++;
+                $refuseList[] = ['row' => $it['row'], 'no' => $it['no'], 'value' => $it['mark_raw'], 'id' => $id, 'code' => $persons[$id]['code'], 'status' => $persons[$id]['status']];
+                $refuseMark[$id][] = $it['mark_raw'];
+            }
+            if (isset($plan[$id])) {
                 $stat['same_person_rows']++;
+            }
+            $plan[$id] = ($isRefuse || ($plan[$id] ?? null) === 'stop') ? 'stop' : 'mitatsu';
+        }
+
+        $toMitatsu = [];
+        $toStop = [];
+        foreach ($plan as $id => $action) {
+            $p = $persons[$id];
+            $stat['by_status'][$p['status']] = ($stat['by_status'][$p['status']] ?? 0) + 1;
+            if ($action === 'stop') {
+                $stat['refuse_persons']++;
+                if ($p['status'] === self::STOP_STATUS) {
+                    $stat['already_stopped']++;
+                } else {
+                    $note = $p['note'];
+                    foreach (array_unique($refuseMark[$id]) as $mark) {
+                        $note = self::appendNote($note, self::refuseNote($mark));
+                    }
+                    if (mb_strlen($note) > self::NOTE_MAX) {
+                        // 備考に入りきらないときは備考を変えずに停止だけにする
+                        $stat['note_too_long']++;
+                        $note = $p['note'];
+                    }
+                    $toStop[$id] = $note;
+                }
 
                 continue;
             }
-            $plan[$m['id']] = true;
-        }
-
-        $toChange = [];
-        foreach (array_keys($plan) as $id) {
-            $status = $persons[$id]['status'];
-            $stat['by_status'][$status] = ($stat['by_status'][$status] ?? 0) + 1;
-            if ($status === self::STATUS) {
+            if ($p['status'] === self::STATUS) {
                 $stat['already']++;
-            } elseif ($status === '送付可') {
-                $toChange[] = $id;
-                if ($persons[$id]['note'] === '') {
+            } elseif ($p['status'] === '送付可') {
+                $toMitatsu[] = $id;
+                if ($p['note'] === '') {
                     $stat['note_filled']++;
                 }
             } else {
@@ -137,25 +198,32 @@ class MeiboR11MitatsuMarker
             }
         }
         $stat['persons'] = count($plan);
-        $stat['to_change'] = count($toChange);
+        $stat['to_change'] = count($toMitatsu);
+        $stat['to_stop'] = count($toStop);
 
-        // 「!」に文字が続く行（受取拒否など）は書き換えず、当たった人と今の状態だけ出す
+        foreach ($refuseList as &$x) {
+            $x['action'] = isset($toStop[$x['id']]) ? '停止にする' : 'そのまま（すでに停止）';
+            unset($x['id']);
+        }
+        unset($x);
+
+        // 「!」に文字が続く行（受取拒否以外）は書き換えず、当たった人と今の状態だけ出す
         $special = [];
         foreach ($csv['special'] as $it) {
             $m = $this->match($it, $byName, $persons);
             $special[] = [
-                'row' => $it['row'], 'no' => $it['no'], 'value' => $it['mark'],
+                'row' => $it['row'], 'no' => $it['no'], 'value' => $it['mark_raw'],
                 'code' => $m['why'] === null ? $persons[$m['id']]['code'] : null,
                 'status' => $m['why'] === null ? $persons[$m['id']]['status'] : null,
                 'why' => $m['why'] === 'ambiguous' ? '2 人以上に当たる（' . implode('・', $m['codes']) . '）' : $m['why'],
             ];
         }
 
-        if ($write && $toChange) {
-            $stat['changed'] = $this->apply($toChange);
+        if ($write && ($toMitatsu || $toStop)) {
+            [$stat['changed'], $stat['stopped']] = $this->apply($toMitatsu, $toStop);
         }
 
-        return ['stat' => $stat, 'unmatched' => $unmatched, 'ambiguous' => $ambiguous, 'special' => $special];
+        return ['stat' => $stat, 'unmatched' => $unmatched, 'ambiguous' => $ambiguous, 'special' => $special, 'refuse' => $refuseList];
     }
 
     /**
@@ -191,45 +259,62 @@ class MeiboR11MitatsuMarker
         return ['why' => null, 'id' => (int) $same[0], 'narrowed' => count($score) > 1];
     }
 
-    /** 送付可の人を未達にし、変更履歴を残す（1 つのトランザクション。書く直前に今の状態を確かめ直す） */
-    private function apply(array $ids): int
+    /**
+     * 書き換える（1 つのトランザクション。書く直前に今の状態を確かめ直す）
+     *
+     * @param  int[]  $toMitatsu  送付可 → 未達にする人
+     * @param  array<int, string>  $toStop  停止にする人 → 書いた後の備考
+     * @return array{0:int, 1:int} 未達にした人数・停止にした人数
+     */
+    private function apply(array $toMitatsu, array $toStop): array
     {
-        return DB::transaction(function () use ($ids) {
-            $changed = 0;
+        return DB::transaction(function () use ($toMitatsu, $toStop) {
             $now = now();
-            foreach (array_chunk($ids, 500) as $part) {
-                $logs = [];
+            $logs = [];
+            $changed = 0;
+            $stopped = 0;
+            $write = function (MeiboPerson $p, string $status, string $note) use (&$logs, $now) {
+                MeiboPerson::whereKey($p->id)->update(['dm_status' => $status, 'dm_note' => $note, 'updated_at' => $now]);
+                $logs[] = [
+                    'person_id' => $p->id,
+                    'old_status' => $p->dm_status,
+                    'new_status' => $status,
+                    'old_note' => (string) $p->dm_note,
+                    'note' => $note,
+                    'changed_by_user_id' => null,
+                    'changed_at' => $now,
+                ];
+            };
+            foreach (array_chunk(array_keys($toStop), 500) as $part) {
+                foreach (MeiboPerson::whereKey($part)->lockForUpdate()->get(['id', 'dm_status', 'dm_note']) as $p) {
+                    if ($p->dm_status === self::STOP_STATUS) {
+                        continue;
+                    }
+                    $write($p, self::STOP_STATUS, $toStop[$p->id]);
+                    $stopped++;
+                }
+            }
+            foreach (array_chunk($toMitatsu, 500) as $part) {
                 foreach (MeiboPerson::whereKey($part)->lockForUpdate()->get(['id', 'dm_status', 'dm_note']) as $p) {
                     if ($p->dm_status !== '送付可') {
                         continue;
                     }
-                    $oldNote = (string) $p->dm_note;
-                    $newNote = $oldNote === '' ? self::NOTE : $oldNote;
-                    MeiboPerson::whereKey($p->id)->update(['dm_status' => self::STATUS, 'dm_note' => $newNote, 'updated_at' => $now]);
-                    $logs[] = [
-                        'person_id' => $p->id,
-                        'old_status' => '送付可',
-                        'new_status' => self::STATUS,
-                        'old_note' => $oldNote,
-                        'note' => $newNote,
-                        'changed_by_user_id' => null,
-                        'changed_at' => $now,
-                    ];
+                    $write($p, self::STATUS, (string) $p->dm_note === '' ? self::NOTE : (string) $p->dm_note);
                     $changed++;
                 }
-                if ($logs) {
-                    MeiboDmLog::insert($logs);
-                }
+            }
+            foreach (array_chunk($logs, 500) as $part) {
+                MeiboDmLog::insert($part);
             }
 
-            return $changed;
+            return [$changed, $stopped];
         });
     }
 
     /**
      * CSV を読み、4列目の値で分ける（Shift-JIS。UTF-8 でも読める）
      *
-     * @return array{csv_rows:int, targets:array, special:array, other_values:array<string,int>}
+     * @return array{csv_rows:int, targets:array, refuse:array, special:array, other_values:array<string,int>}
      */
     private function readRows(string $path): array
     {
@@ -253,7 +338,7 @@ class MeiboR11MitatsuMarker
             fclose($fh);
             throw new \RuntimeException('列の並びが R11成人名簿.csv と違います（3列目が氏名・4列目の見出しが空欄・5列目が〒）');
         }
-        $out = ['csv_rows' => 0, 'targets' => [], 'special' => [], 'other_values' => []];
+        $out = ['csv_rows' => 0, 'targets' => [], 'refuse' => [], 'special' => [], 'other_values' => []];
         $rowNo = 1;
         while (($row = fgetcsv($fh, 0, ',', '"', '')) !== false) {
             $rowNo++;
@@ -287,10 +372,13 @@ class MeiboR11MitatsuMarker
                     $tels[$d] = true;
                 }
             }
-            $it = [
+            $kind = $mark === '!' ? 'targets' : (str_contains($mark, self::REFUSE_WORD) ? 'refuse' : 'special');
+            $out[$kind][] = [
+                'kind' => $kind === 'targets' ? 'mitatsu' : $kind,
                 'row' => $rowNo,
                 'no' => MeiboYukataMarker::nfkc($row[self::COL_NO]),
-                'mark' => $mark,
+                // 備考に入れる印の文字は CSV のまま（前後の空白だけ除く）
+                'mark_raw' => trim((string) $row[self::COL_MARK]),
                 'name' => $name,
                 'kana' => MeiboYukataMarker::kata($row[self::COL_KANA]),
                 'zip' => MeiboYukataMarker::digits($zip),
@@ -298,11 +386,6 @@ class MeiboR11MitatsuMarker
                 'addr_nums' => MeiboYukataMarker::addrNums(MeiboYukataMarker::nfkc($row[self::COL_ADDR1]) . MeiboYukataMarker::nfkc($row[self::COL_ADDR2])),
                 'tels' => array_keys($tels),
             ];
-            if ($mark === '!') {
-                $out['targets'][] = $it;
-            } else {
-                $out['special'][] = $it;
-            }
         }
         fclose($fh);
 

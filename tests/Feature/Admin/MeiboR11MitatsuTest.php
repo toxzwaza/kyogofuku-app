@@ -207,18 +207,109 @@ class MeiboR11MitatsuTest extends TestCase
         $this->assertMatchesRegularExpression('/\|\s*3\s*\|\s*2\s*\|\s*2 人以上に当たる/u', $out, 'CSV の 3 行目（No.2）として出る');
     }
 
-    public function test_special_value_is_reported_but_not_written(): void
+    public function test_other_special_value_is_reported_but_not_written(): void
     {
         $p = $this->person(['master_code' => 'M800010']);
-        $file = $this->r11Csv([['name' => '架空　花子', 'tel' => '0776-00-0001', 'mark' => '!R8.07受取拒否']]);
+        $file = $this->r11Csv([['name' => '架空　花子', 'tel' => '0776-00-0001', 'mark' => '!R8.07架空のメモ']]);
 
         [$code, $out] = $this->mark($file, ['--apply' => true, '--no-backup' => true]);
 
         $this->assertSame(0, $code, $out);
         $this->assertSame('送付可', $p->fresh()->dm_status);
         $this->assertSame(0, MeiboDmLog::count());
-        $this->assertStringContainsString('!R8.07受取拒否', $out);
+        $this->assertStringContainsString('!R8.07架空のメモ', $out);
         $this->assertStringContainsString('M800010', $out);
+    }
+
+    // ---------------------------------------------------------------- 受取拒否 → 停止（2026-12-06 決定）
+
+    public function test_refuse_trial_shows_stop_rows_and_writes_nothing(): void
+    {
+        $p = $this->person(['master_code' => 'M800020']);
+        $file = $this->r11Csv([
+            ['name' => '架空　凛', 'tel' => '0776-00-0002', 'mark' => '!'],
+            ['name' => '架空　花子', 'tel' => '0776-00-0001', 'mark' => '!R8.07受取拒否'],
+        ]);
+        $this->person(['name' => '架空　凛', 'tel' => '0776-00-0002']);
+
+        [$code, $out] = $this->mark($file);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertSame('送付可', $p->fresh()->dm_status);
+        $this->assertSame(0, MeiboDmLog::count());
+        $this->assertMatchesRegularExpression('/停止にする人（送付可・未達の人）\s*\|\s*1\s/u', $out);
+        $this->assertMatchesRegularExpression('/未達にする人（送付可の人）\s*\|\s*1\s/u', $out);
+        $this->assertMatchesRegularExpression('/\|\s*3\s*\|\s*2\s*\|\s*!R8\.07受取拒否\s*\|\s*M800020\s*\|\s*送付可\s*\|\s*停止にする/u', $out);
+        $this->assertStringNotContainsString('架空', $out);
+        $this->assertStringNotContainsString('0776', $out);
+    }
+
+    public function test_refuse_stops_with_note_and_log(): void
+    {
+        $empty = $this->person();
+        $withNote = $this->person(['name' => '架空　凛', 'tel' => '0776-00-0002', 'dm_status' => '未達', 'dm_note' => '架空の返送']);
+        $sameNote = $this->person(['name' => '架空　結衣', 'tel' => '0776-00-0003', 'dm_note' => '架空／R11成人名簿で受取拒否（!R8.07受取拒否）']);
+        $stopped = $this->person(['name' => '架空　陽菜', 'tel' => '0776-00-0004', 'dm_status' => '停止', 'dm_note' => '架空の停止依頼']);
+        $file = $this->r11Csv([
+            ['name' => '架空　花子', 'tel' => '0776-00-0001', 'mark' => '!R8.07受取拒否'],
+            ['name' => '架空　凛', 'tel' => '0776-00-0002', 'mark' => '!R8.07受取拒否'],
+            ['name' => '架空　結衣', 'tel' => '0776-00-0003', 'mark' => '!R8.07受取拒否'],
+            ['name' => '架空　陽菜', 'tel' => '0776-00-0004', 'mark' => '!R8.07受取拒否'],
+        ]);
+        $m = app(MeiboR11MitatsuMarker::class);
+
+        $s = $m->run($file, true)['stat'];
+
+        $this->assertSame(4, $s['refuse_rows']);
+        $this->assertSame(4, $s['refuse_persons']);
+        $this->assertSame(1, $s['already_stopped']);
+        $this->assertSame(3, $s['stopped']);
+        $this->assertSame(0, $s['changed']);
+
+        $this->assertSame(['停止', 'R11成人名簿で受取拒否（!R8.07受取拒否）'], [$empty->fresh()->dm_status, $empty->fresh()->dm_note]);
+        $this->assertSame(['停止', '架空の返送／R11成人名簿で受取拒否（!R8.07受取拒否）'], [$withNote->fresh()->dm_status, $withNote->fresh()->dm_note]);
+        $this->assertSame(['停止', '架空／R11成人名簿で受取拒否（!R8.07受取拒否）'], [$sameNote->fresh()->dm_status, $sameNote->fresh()->dm_note], '同じ文があれば足さない');
+        $this->assertSame(['停止', '架空の停止依頼'], [$stopped->fresh()->dm_status, $stopped->fresh()->dm_note], 'すでに停止の人は変えない');
+
+        $log = MeiboDmLog::where('person_id', $withNote->id)->sole();
+        $this->assertSame(['未達', '停止', '架空の返送', '架空の返送／R11成人名簿で受取拒否（!R8.07受取拒否）', null],
+            [$log->old_status, $log->new_status, $log->old_note, $log->note, $log->changed_by_user_id]);
+        $this->assertSame(3, MeiboDmLog::count());
+
+        // 2 回目は何も変わらない
+        $s = $m->run($file, true)['stat'];
+        $this->assertSame(0, $s['stopped']);
+        $this->assertSame(0, $s['to_stop']);
+        $this->assertSame(4, $s['already_stopped']);
+        $this->assertSame(3, MeiboDmLog::count());
+        $this->assertSame('架空の返送／R11成人名簿で受取拒否（!R8.07受取拒否）', $withNote->fresh()->dm_note);
+    }
+
+    public function test_refuse_wins_over_mitatsu_for_same_person(): void
+    {
+        $p = $this->person();
+        $file = $this->r11Csv([
+            ['name' => '架空　花子', 'tel' => '0776-00-0001', 'mark' => '!'],
+            ['name' => '架空　花子', 'tel' => '0776-00-0001', 'mark' => '!R8.07受取拒否'],
+        ]);
+
+        $s = app(MeiboR11MitatsuMarker::class)->run($file, true)['stat'];
+
+        $this->assertSame(1, $s['stopped']);
+        $this->assertSame(0, $s['changed']);
+        $this->assertSame('停止', $p->fresh()->dm_status);
+        $this->assertSame(1, MeiboDmLog::count());
+    }
+
+    public function test_unmatched_refuse_row_is_listed_and_not_written(): void
+    {
+        $file = $this->r11Csv([['name' => '架空　不在', 'tel' => '0776-00-0099', 'mark' => '!R8.07受取拒否']]);
+
+        [$code, $out] = $this->mark($file, ['--apply' => true, '--no-backup' => true]);
+
+        $this->assertSame(0, $code, $out);
+        $this->assertSame(0, MeiboDmLog::count());
+        $this->assertStringContainsString('【受取拒否】' . MeiboR11MitatsuMarker::WHY_NO_NAME, $out);
     }
 
     public function test_garbled_name_and_utf8_csv(): void
