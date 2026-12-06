@@ -183,6 +183,25 @@ class Event extends Model
     }
 
     /**
+     * このスタッフが見られるイベントだけに絞る（店舗グループの確認。権限機能 段階2）。
+     * User::canSeeReservation() と同じ決まり：店舗のどれか1つが見える店舗、または店舗の付いていないイベント。
+     * 「全店舗グループを見る」人は絞らない。
+     */
+    public function scopeVisibleTo($query, ?User $user)
+    {
+        if (! $user || $user->canViewAllShopGroups()) {
+            return $query;
+        }
+
+        $visible = $user->visibleShopIds();
+
+        return $query->where(function ($q) use ($visible) {
+            $q->whereHas('shops', fn ($s) => $s->withoutGlobalScope('visibleGroup')->whereIn('shops.id', $visible))
+                ->orWhereDoesntHave('shops', fn ($s) => $s->withoutGlobalScope('visibleGroup'));
+        });
+    }
+
+    /**
      * 会場との多対多リレーション
      */
     public function venues()

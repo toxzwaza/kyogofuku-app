@@ -43,6 +43,8 @@ class ReservationLineResponsibleShopTest extends TestCase
             'label' => '本人',
         ]);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach([$shopA->id, $shopB->id]);
         $response = $this->actingAs($user)->patch(
             '/admin/reservations/'.$reservation->id.'/line/responsible-shop',
             ['shop_id' => $shopB->id]
@@ -79,6 +81,8 @@ class ReservationLineResponsibleShopTest extends TestCase
             'phone' => '000',
         ]);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach([$shopA->id, $shopB->id]);
         $response = $this->actingAs($user)->patch(
             '/admin/reservations/'.$reservation->id.'/line/responsible-shop',
             ['shop_id' => $shopB->id]

@@ -144,7 +144,8 @@ Route::get('/document/{document}', [AdminEventController::class, 'showDocument']
 Route::get('/api/document/{document}/images', [AdminEventController::class, 'getDocumentImages'])->name('document.images');
 
 // Admin Routes
-Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(function () {
+// shop.group：{customer}・{reservation} を受け取るルートは、見える店舗グループのものだけ開ける（権限機能 段階2）
+Route::prefix('admin')->middleware(['auth', 'verified', 'shop.group'])->name('admin.')->group(function () {
     // UIキット ショーケース（開発用・認証済み）
     Route::get('/ui-kit', fn () => inertia('Admin/UiKit'))->name('ui-kit');
 
@@ -199,8 +200,11 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::get('/events/create', [AdminEventController::class, 'create'])->name('events.create');
     Route::get('/events/utm-analytics-order', [EventUtmAnalyticsOrderController::class, 'index'])->name('events.utm-analytics-order');
     Route::post('/events/utm-analytics-order', [EventUtmAnalyticsOrderController::class, 'updateOrder'])->name('events.utm-analytics-order.update');
-    Route::get('/events/reservations-export', [EventReservationExportController::class, 'index'])->name('events.reservations-export.index');
-    Route::post('/events/reservations-export/csv', [EventReservationExportController::class, 'csv'])->name('events.reservations-export.csv');
+    // 予約者 CSV：「顧客・予約の出力」の権限（権限機能 段階2）
+    Route::middleware('can:customer.export')->group(function () {
+        Route::get('/events/reservations-export', [EventReservationExportController::class, 'index'])->name('events.reservations-export.index');
+        Route::post('/events/reservations-export/csv', [EventReservationExportController::class, 'csv'])->name('events.reservations-export.csv');
+    });
     Route::post('/events', [AdminEventController::class, 'store'])->name('events.store');
     Route::get('/events/{event}', [AdminEventController::class, 'show'])->name('events.show');
     Route::put('/events/{event}', [AdminEventController::class, 'update'])->name('events.update');
@@ -410,13 +414,15 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::put('/timeslot-templates/{timeslotTemplate}', [AdminTimeslotTemplateController::class, 'update'])->name('timeslot-templates.update');
     Route::delete('/timeslot-templates/{timeslotTemplate}', [AdminTimeslotTemplateController::class, 'destroy'])->name('timeslot-templates.destroy');
 
-    // 店舗管理
-    Route::get('/shops', [AdminShopController::class, 'index'])->name('shops.index');
-    Route::get('/shops/create', [AdminShopController::class, 'create'])->name('shops.create');
-    Route::post('/shops', [AdminShopController::class, 'store'])->name('shops.store');
-    Route::get('/shops/{shop}/edit', [AdminShopController::class, 'edit'])->name('shops.edit');
-    Route::put('/shops/{shop}', [AdminShopController::class, 'update'])->name('shops.update');
-    Route::delete('/shops/{shop}', [AdminShopController::class, 'destroy'])->name('shops.destroy');
+    // 店舗管理（グループ・LINE・カレンダーの設定をふくむ）：「店舗の管理」の権限（権限機能 段階2）
+    Route::middleware('can:shop.manage')->group(function () {
+        Route::get('/shops', [AdminShopController::class, 'index'])->name('shops.index');
+        Route::get('/shops/create', [AdminShopController::class, 'create'])->name('shops.create');
+        Route::post('/shops', [AdminShopController::class, 'store'])->name('shops.store');
+        Route::get('/shops/{shop}/edit', [AdminShopController::class, 'edit'])->name('shops.edit');
+        Route::put('/shops/{shop}', [AdminShopController::class, 'update'])->name('shops.update');
+        Route::delete('/shops/{shop}', [AdminShopController::class, 'destroy'])->name('shops.destroy');
+    });
 
     // クレジット支払管理（閲覧は全スタッフ。登録・修正は can_edit_credit のみ）
     Route::get('/credits', [AdminCreditController::class, 'index'])->name('credits.index');
@@ -440,7 +446,8 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     // 顧客管理
     Route::get('/customers', [AdminCustomerController::class, 'index'])->name('customers.index');
     Route::get('/customers/search', [AdminCustomerController::class, 'search'])->name('customers.search');
-    Route::get('/customers/export', [CustomerExportController::class, 'csv'])->name('customers.export');
+    // 顧客 CSV：「顧客・予約の出力」の権限（権限機能 段階2）
+    Route::get('/customers/export', [CustomerExportController::class, 'csv'])->middleware('can:customer.export')->name('customers.export');
     Route::get('/customers/filters/seijin-options', [AdminCustomerController::class, 'seijinFilterOptions'])->name('customers.filters.seijin-options');
     Route::post('/customers', [AdminCustomerController::class, 'store'])->name('customers.store');
     Route::post('/customers/{customer}/notes', [AdminCustomerController::class, 'storeNote'])->name('customers.notes.store');
@@ -493,8 +500,8 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::get('/line-contacts', [\App\Http\Controllers\Admin\LineContactListController::class, 'index'])->name('line-contacts.index');
     Route::delete('/line-contacts/{contact}', [\App\Http\Controllers\Admin\LineContactListController::class, 'destroy'])->name('line-contacts.destroy');
 
-    // LINE広告（キャンペーン一斉配信）
-    Route::prefix('line-broadcasts')->name('line-broadcasts.')->group(function () {
+    // LINE広告（キャンペーン一斉配信）：「LINE 一斉配信」の権限（権限機能 段階2。宛先検索などの Ajax もふくむ）
+    Route::prefix('line-broadcasts')->name('line-broadcasts.')->middleware('can:line.broadcast')->group(function () {
         $controller = \App\Http\Controllers\Admin\LineBroadcastController::class;
         Route::get('/', [$controller, 'index'])->name('index');
         Route::get('/create', [$controller, 'create'])->name('create');
@@ -550,12 +557,14 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::delete('/permission-templates/{permissionTemplate}', [AdminPermissionTemplateController::class, 'destroy'])->name('permission-templates.destroy');
     Route::post('/permission-templates/{permissionTemplate}/reapply', [AdminPermissionTemplateController::class, 'reapply'])->name('permission-templates.reapply');
 
-    // ログ管理
-    Route::get('/activity-logs', [AdminActivityLogController::class, 'index'])->name('activity-logs.index');
-    Route::get('/activity-logs/{activityLog}', [AdminActivityLogController::class, 'show'])->name('activity-logs.show');
-    Route::delete('/activity-logs/unblock/{ipAddress}', [AdminActivityLogController::class, 'unblockIp'])
-        ->where('ipAddress', '.*')
-        ->name('activity-logs.unblock');
+    // ログ管理（閲覧・IP ブロック解除）：「操作ログ」の権限（権限機能 段階2）
+    Route::middleware('can:log.view')->group(function () {
+        Route::get('/activity-logs', [AdminActivityLogController::class, 'index'])->name('activity-logs.index');
+        Route::get('/activity-logs/{activityLog}', [AdminActivityLogController::class, 'show'])->name('activity-logs.show');
+        Route::delete('/activity-logs/unblock/{ipAddress}', [AdminActivityLogController::class, 'unblockIp'])
+            ->where('ipAddress', '.*')
+            ->name('activity-logs.unblock');
+    });
 
     // 会場管理
     Route::get('/venues', [AdminVenueController::class, 'index'])->name('venues.index');

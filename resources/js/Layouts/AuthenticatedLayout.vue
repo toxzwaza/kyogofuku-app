@@ -7,6 +7,7 @@ import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
 import UiToastContainer from '@/Components/UI/ToastContainer.vue';
 import UiVersionSwitcher from '@/Components/UI/UiVersionSwitcher.vue';
 import { Link, usePage } from '@inertiajs/vue3';
+import { canSeeNav } from '@/composables/useAdminNav.js';
 
 const page = usePage();
 const showingNavigationDropdown = ref(false);
@@ -54,7 +55,7 @@ const menuItems = [
             { label: 'イベント予約者一覧', route: 'admin.event-reservations.index' },
             { label: 'イベント作成', route: 'admin.events.create' },
             { label: 'API並び順', route: 'admin.events.utm-analytics-order' },
-            { label: 'イベント予約者出力', route: 'admin.events.reservations-export.index' },
+            { label: 'イベント予約者出力', route: 'admin.events.reservations-export.index', permission: 'customer.export' },
             { label: '開催会場一覧', route: 'admin.venues.index' },
             { label: 'スライドショー一覧', route: 'admin.slideshows.index' },
             { label: 'メディアライブラリ', route: 'admin.media.index' },
@@ -88,10 +89,10 @@ const menuItems = [
         label: 'マスタ管理',
         route: 'admin.shops.index',
         subItems: [
-            { label: '店舗一覧', route: 'admin.shops.index' },
-            { label: '店舗作成', route: 'admin.shops.create' },
-            { label: 'スタッフ一覧', route: 'admin.users.index' },
-            { label: 'スタッフ作成', route: 'admin.users.create' },
+            { label: '店舗一覧', route: 'admin.shops.index', permission: 'shop.manage' },
+            { label: '店舗作成', route: 'admin.shops.create', permission: 'shop.manage' },
+            { label: 'スタッフ一覧', route: 'admin.users.index', permission: 'staff.manage' },
+            { label: 'スタッフ作成', route: 'admin.users.create', permission: 'staff.manage' },
         ],
     },
     {
@@ -99,10 +100,17 @@ const menuItems = [
         label: 'ログ管理',
         route: 'admin.activity-logs.index',
         subItems: [
-            { label: 'ログ一覧', route: 'admin.activity-logs.index' },
+            { label: 'ログ一覧', route: 'admin.activity-logs.index', permission: 'log.view' },
         ],
     },
 ];
+
+// 権限（auth.user.permissions）で見せる項目だけに絞る。サーバー側でも止めている（routes/web.php の can:…）
+const can = (permission) => canSeeNav(page.props.auth?.user, permission);
+const visibleMenuItems = computed(() => menuItems
+    .map((menu) => ({ ...menu, subItems: menu.subItems.filter((item) => can(item.permission)) }))
+    .filter((menu) => menu.subItems.length > 0)
+    .map((menu) => ({ ...menu, route: menu.subItems.some((item) => item.route === menu.route) ? menu.route : menu.subItems[0].route })));
 </script>
 
 <template>
@@ -258,7 +266,7 @@ const menuItems = [
                                     </div>
                                 </div>
                                 <div
-                                    v-for="menu in menuItems"
+                                    v-for="menu in visibleMenuItems"
                                     :key="menu.key"
                                     class="relative -my-px"
                                     @mouseenter="hoveredMenu = menu.key"
@@ -483,7 +491,7 @@ const menuItems = [
                         <ResponsiveNavLink :href="route('admin.events.utm-analytics-order')" :active="route().current('admin.events.utm-analytics-order')" class="pl-8">
                             API並び順
                         </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.events.reservations-export.index')" :active="route().current('admin.events.reservations-export.*')" class="pl-8">
+                        <ResponsiveNavLink v-if="can('customer.export')" :href="route('admin.events.reservations-export.index')" :active="route().current('admin.events.reservations-export.*')" class="pl-8">
                             イベント予約者出力
                         </ResponsiveNavLink>
                         <ResponsiveNavLink :href="route('admin.venues.index')" :active="route().current('admin.venues.*')" class="pl-8">
@@ -513,22 +521,22 @@ const menuItems = [
                         <ResponsiveNavLink :href="route('admin.constraint-templates.index')" :active="route().current('admin.constraint-templates.*')" class="pl-8">
                             制約一覧
                         </ResponsiveNavLink>
-                        <div class="px-4 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                        <div v-if="can('shop.manage') || can('staff.manage')" class="px-4 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
                             マスタ管理
                         </div>
-                        <ResponsiveNavLink :href="route('admin.shops.index')" :active="route().current('admin.shops.*')" class="pl-8">
+                        <ResponsiveNavLink v-if="can('shop.manage')" :href="route('admin.shops.index')" :active="route().current('admin.shops.*')" class="pl-8">
                             店舗一覧
                         </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.shops.create')" :active="route().current('admin.shops.create')" class="pl-8">
+                        <ResponsiveNavLink v-if="can('shop.manage')" :href="route('admin.shops.create')" :active="route().current('admin.shops.create')" class="pl-8">
                             店舗作成
                         </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.users.index')" :active="route().current('admin.users.*') && !route().current('admin.users.create')" class="pl-8">
+                        <ResponsiveNavLink v-if="can('staff.manage')" :href="route('admin.users.index')" :active="route().current('admin.users.*') && !route().current('admin.users.create')" class="pl-8">
                             スタッフ一覧
                         </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.users.create')" :active="route().current('admin.users.create')" class="pl-8">
+                        <ResponsiveNavLink v-if="can('staff.manage')" :href="route('admin.users.create')" :active="route().current('admin.users.create')" class="pl-8">
                             スタッフ作成
                         </ResponsiveNavLink>
-                        <ResponsiveNavLink :href="route('admin.activity-logs.index')" :active="route().current('admin.activity-logs.*')">
+                        <ResponsiveNavLink v-if="can('log.view')" :href="route('admin.activity-logs.index')" :active="route().current('admin.activity-logs.*')">
                             ログ管理
                         </ResponsiveNavLink>
                     </div>

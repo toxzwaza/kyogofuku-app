@@ -80,6 +80,8 @@ class ReservationShowActivityLogsTest extends TestCase
 
         $this->withoutMiddleware(LogActivity::class);
 
+        // 権限機能 段階2：お客さま・予約は見える店舗グループのものだけ開けるため、担当店舗に所属させる
+        $user->shops()->attach($shop->id);
         $this->actingAs($user)
             ->get(route('admin.reservations.show', $reservation))
             ->assertOk()

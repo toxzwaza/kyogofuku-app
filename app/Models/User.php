@@ -307,6 +307,46 @@ class User extends Authenticatable
     }
 
     /**
+     * この顧客を見られるか（店舗グループの確認。権限機能 段階2）。
+     *  - 「全店舗グループを見る」人は全部
+     *  - 担当店舗なし（本システム導入前の登録）は、顧客一覧と同じく全スタッフに見せる
+     *  - それ以外は、担当店舗が自分の見える店舗（visibleShopIds）に入っていれば見られる
+     */
+    public function canSeeCustomer(Customer $customer): bool
+    {
+        if ($this->canViewAllShopGroups() || $customer->shop_id === null) {
+            return true;
+        }
+
+        return in_array((int) $customer->shop_id, $this->visibleShopIds(), true);
+    }
+
+    /**
+     * この予約を見られるか（店舗グループの確認。権限機能 段階2）。
+     * 予約はイベントの店舗で決める。イベントの店舗のどれか1つが見える店舗なら見られる。
+     * 店舗の付いていないイベントの予約は、顧客の「担当店舗なし」と同じく全スタッフに見せる。
+     */
+    public function canSeeReservation(EventReservation $reservation): bool
+    {
+        if ($this->canViewAllShopGroups()) {
+            return true;
+        }
+
+        $event = $reservation->event;
+        if (! $event) {
+            return true;
+        }
+
+        $shopIds = $event->shops()->withoutGlobalScope('visibleGroup')->pluck('shops.id')
+            ->map(fn ($id) => (int) $id)->all();
+        if ($shopIds === []) {
+            return true;
+        }
+
+        return array_intersect($shopIds, $this->visibleShopIds()) !== [];
+    }
+
+    /**
      * 管理者（一般より上位）かどうか。
      * 今の isManager() で見えている管理画面に当たる権限（名簿・勤怠の承認・操作ログ・店舗・マスタなど）を1つでも持っていれば真。
      * クレジットの入力だけ、前撮りの管理だけ、などの人は管理者に入れない。
