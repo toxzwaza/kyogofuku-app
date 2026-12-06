@@ -4,6 +4,10 @@
     <AdminLayout :breadcrumb="[{ label: '名簿' }, { label: '名簿一覧' }]">
         <UiPageHeader title="名簿一覧" description="成人式の DM 名簿を探して、DM 状態を変えたり、ラベルを発行する人を選んだりします。">
             <template #actions>
+                <UiButton variant="ghost" @click="qrOpen = true">
+                    <template #leading><QrCode :size="14" /></template>
+                    QRで探す
+                </UiButton>
                 <UiButton variant="ghost" :href="route('admin.meibo.dashboard')">
                     <template #leading><ChartPie :size="14" /></template>
                     ダッシュボード
@@ -249,6 +253,7 @@
         </div>
         <div v-if="selection.count.value" class="md:hidden h-16" />
 
+        <QrLookupDialog v-model:open="qrOpen" :api="api" @found="openEdit" />
         <DmStatusDialog v-model:open="editOpen" :person="editing" :api="api" :labels="labels" @saved="onSaved" @labels-changed="loadLabels" />
         <template v-if="!api.isDummy">
             <PersonLabelBulkDialog v-model:open="bulkOpen" :api="api" :labels="labels" :filters="queryFilters" :condition-text="conditionText" @done="onBulkDone" />
@@ -270,7 +275,8 @@ import MeiboCsvExportDialog from '@/Components/Meibo/MeiboCsvExportDialog.vue';
 import PersonLabelChip from '@/Components/Meibo/PersonLabelChip.vue';
 import PersonLabelBulkDialog from '@/Components/Meibo/PersonLabelBulkDialog.vue';
 import PersonLabelManageDialog from '@/Components/Meibo/PersonLabelManageDialog.vue';
-import { Search, Printer, ChartPie, ListChecks, ChevronLeft, ChevronRight, Inbox, X, Download, Tag, Settings2 } from 'lucide-vue-next';
+import QrLookupDialog from '@/Components/Meibo/QrLookupDialog.vue';
+import { Search, Printer, ChartPie, ListChecks, ChevronLeft, ChevronRight, Inbox, X, Download, Tag, Settings2, QrCode } from 'lucide-vue-next';
 import { useMeiboApi, DM_STATUS_VARIANT, PAGE_SIZE, wareki, yearLabel, num, labelColor } from '@/services/meibo';
 import { useMeiboSelection } from '@/composables/useMeiboSelection.js';
 import { useDebounceFn } from '@/composables/useDebounceFn.js';
@@ -404,6 +410,9 @@ const selectAllMatching = async () => {
         selectingAll.value = false;
     }
 };
+
+// QRで探す（宛名ラベルの QR・手入力の統合ID）→ 見つかった 1 人の詳細（DM状態の変更）を開く
+const qrOpen = ref(false);
 
 const editOpen = ref(false);
 const editing = ref(null);

@@ -131,6 +131,28 @@ class MeiboController extends Controller
         return response()->json($this->query->summary($ids));
     }
 
+    /**
+     * 統合ID で 1 人を探す（名簿一覧の「QRで探す」・手入力）。読むだけで名簿は変えない。
+     * 決まった形（MeiboPerson::MASTER_CODE_PATTERN）以外は 422（code: invalid_format）、無ければ 404（code: not_found）。
+     * 読んだ番号は操作ログにも Laravel のログにも残さない（admin.meibo.* は LogActivity から外してある）。
+     */
+    public function lookup(Request $request): JsonResponse
+    {
+        $this->ensureDb();
+        $raw = $request->input('code');
+        $code = is_string($raw) ? trim($raw) : null;
+        if (! MeiboPerson::isMasterCode($code)) {
+            return response()->json(['code' => 'invalid_format', 'message' => '統合IDの形ではありません'], 422);
+        }
+        // DB の照合順序は大文字・小文字を区別しないので、PHP 側でも完全一致を確かめる
+        $person = MeiboPerson::where('master_code', $code)->get()->first(fn ($p) => $p->master_code === $code);
+        if (! $person) {
+            return response()->json(['code' => 'not_found', 'message' => 'この統合IDの人は名簿にいません'], 404);
+        }
+
+        return response()->json(MeiboQuery::listItem($person));
+    }
+
     public function person(MeiboPerson $person)
     {
         $this->ensureDb();

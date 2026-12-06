@@ -16,6 +16,8 @@ const toError = (e) => {
     const err = new Error(first || d?.message || e.message);
     // 409：同じ名前（name_taken）・一括の人数が変わった（count_changed）。サーバーの code を優先する
     if (e.response?.status === 409) err.code = d?.code || 'name_taken';
+    // 404・422 などでサーバーが code（not_found・invalid_format など）を返したら、そのまま渡す
+    else if (d?.code) err.code = d.code;
     err.data = d || null;
     if (e.response?.status === 404) err.message = first || '見つかりません';
     throw err;
@@ -42,6 +44,9 @@ export const dbAdapter = {
     // 選んだ人の件数・うち R11 の人数（全選択の 5 万件を URL に載せないよう POST）
     summary: (ids) => send('post', '/persons/summary', { ids }),
     person: (id) => get(`/persons/${id}`),
+    // 統合ID（宛名ラベルの QR・手入力）で 1 人を探す → 一覧の 1 行。無ければ code: not_found、形違いは code: invalid_format
+    // 番号を URL に載せないよう POST（読むだけで名簿は変えない）
+    lookupByCode: (code) => send('post', '/persons/lookup', { code }),
     updateDM: (id, dmStatus, dmNote) => send('patch', `/persons/${id}`, { dm_status: dmStatus, dm_note: dmNote }),
     templates: () => get('/templates'),
     // 追加：同じ名前があれば 409 → code: 'name_taken'（画面で上書きの確認をしてから updateTemplate を呼ぶ）

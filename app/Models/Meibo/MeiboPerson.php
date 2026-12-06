@@ -16,6 +16,17 @@ class MeiboPerson extends Model
 
     public const STATUSES = ['送付可', '未達', '停止'];
 
+    /**
+     * 統合ID の形（取り込み MeiboImporter と同じ：英数字・「_」「-」で、列の長さ 12 文字まで）。
+     * 宛名ラベルの QR はこの文字列そのもの。QR の照会はこの形だけ受け付ける（URL などは弾く）
+     */
+    public const MASTER_CODE_PATTERN = '/^[A-Za-z0-9_-]{1,12}$/';
+
+    public static function isMasterCode(mixed $code): bool
+    {
+        return is_string($code) && preg_match(self::MASTER_CODE_PATTERN, $code) === 1;
+    }
+
     /** R11 成人名簿（2026-11-23 統合方針）の出所コード */
     public const R11_SOURCE = 'G_R11';
 
