@@ -107,6 +107,15 @@
                                     <p class="mb-2 text-sm text-brand-text-muted">
                                         チェックした権限の画面・操作が使えます。チェックがない人も、クレジットの閲覧はできます。
                                     </p>
+                                    <PermissionTemplateSelect
+                                        v-model:template-id="form.permission_template_id"
+                                        v-model:permissions="form.permissions"
+                                        class="mb-3"
+                                        :templates="permissionTemplates"
+                                        :all-keys="allPermissionKeys"
+                                        :lock-system-admin="isSelf"
+                                    />
+                                    <div v-if="form.errors.permission_template_id" class="mb-2 text-sm text-red-600">{{ form.errors.permission_template_id }}</div>
                                     <PermissionCheckboxes
                                         v-model="form.permissions"
                                         :groups="permissionGroups"
@@ -220,6 +229,7 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import PermissionCheckboxes from '@/Components/Admin/PermissionCheckboxes.vue';
+import PermissionTemplateSelect from '@/Components/Admin/PermissionTemplateSelect.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -232,6 +242,10 @@ const props = defineProps({
     },
     main_shop_id: Number,
     permissionGroups: {
+        type: Array,
+        default: () => [],
+    },
+    permissionTemplates: {
         type: Array,
         default: () => [],
     },
@@ -251,6 +265,7 @@ const form = useForm({
     login_id: props.user.login_id || '',
     theme_color: props.user.theme_color || '',
     permissions: [...(props.userPermissions || [])],
+    permission_template_id: props.user.permission_template_id ?? null,
     work_attribute_id: props.user.work_attribute_id ?? '',
     break_mode: props.user.break_mode || 'manual',
     scheduled_break_minutes: props.user.scheduled_break_minutes ?? null,
@@ -259,6 +274,8 @@ const form = useForm({
     shop_ids: props.user.shops ? props.user.shops.map(shop => shop.id) : [],
     main_shop_id: props.main_shop_id || null,
 });
+
+const allPermissionKeys = computed(() => props.permissionGroups.flatMap((g) => g.permissions.map((p) => p.key)));
 
 const breakHint = computed(() => {
     const m = form.scheduled_break_minutes;

@@ -50,6 +50,7 @@ use App\Http\Controllers\Admin\SeijinPrepSeatController as AdminSeijinPrepSeatCo
 use App\Http\Controllers\Admin\SeijinPrepCustomerController as AdminSeijinPrepCustomerController;
 use App\Http\Controllers\Admin\TimeslotTemplateController as AdminTimeslotTemplateController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Admin\PermissionTemplateController as AdminPermissionTemplateController;
 use App\Http\Controllers\Admin\VenueController as AdminVenueController;
 use App\Http\Controllers\Admin\WorkAttributeController as AdminWorkAttributeController;
 use App\Http\Controllers\Admin\CreditController as AdminCreditController;
@@ -539,6 +540,15 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     Route::get('/users/{user}/edit', [AdminUserController::class, 'edit'])->name('users.edit');
     Route::put('/users/{user}', [AdminUserController::class, 'update'])->name('users.update');
     Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+
+    // 権限のテンプレート（システム管理者だけ。コントローラで確認）
+    Route::get('/permission-templates', [AdminPermissionTemplateController::class, 'index'])->name('permission-templates.index');
+    Route::get('/permission-templates/create', [AdminPermissionTemplateController::class, 'create'])->name('permission-templates.create');
+    Route::post('/permission-templates', [AdminPermissionTemplateController::class, 'store'])->name('permission-templates.store');
+    Route::get('/permission-templates/{permissionTemplate}/edit', [AdminPermissionTemplateController::class, 'edit'])->name('permission-templates.edit');
+    Route::put('/permission-templates/{permissionTemplate}', [AdminPermissionTemplateController::class, 'update'])->name('permission-templates.update');
+    Route::delete('/permission-templates/{permissionTemplate}', [AdminPermissionTemplateController::class, 'destroy'])->name('permission-templates.destroy');
+    Route::post('/permission-templates/{permissionTemplate}/reapply', [AdminPermissionTemplateController::class, 'reapply'])->name('permission-templates.reapply');
 
     // ログ管理
     Route::get('/activity-logs', [AdminActivityLogController::class, 'index'])->name('activity-logs.index');

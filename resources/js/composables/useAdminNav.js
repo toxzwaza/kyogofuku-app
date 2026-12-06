@@ -1,6 +1,6 @@
 import {
     LayoutDashboard, Calendar, ListChecks, CalendarCheck,
-    Users, UserCog, MessageCircle, HelpCircle, Tag, Lock,
+    Users, UserCog, ShieldCheck, MessageCircle, HelpCircle, Tag, Lock,
     Ticket, MapPin, Images, Film, Download,
     Camera, Building2,
     Store, Settings,
@@ -96,6 +96,7 @@ export function useAdminNav() {
             items: [
                 { label: '店舗',     route: 'admin.shops.index', icon: Store,    activePatterns: ['admin.shops.*'], permission: 'shop.manage' },
                 { label: 'スタッフ', route: 'admin.users.index', icon: UserCog,  activePatterns: ['admin.users.*'], permission: 'staff.manage' },
+                { label: '権限テンプレート', route: 'admin.permission-templates.index', icon: ShieldCheck, activePatterns: ['admin.permission-templates.*'], permission: 'staff.manage' },
             ],
         },
         {

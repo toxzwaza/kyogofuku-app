@@ -43,6 +43,11 @@ class LogActivity
             return;
         }
 
+        // 権限テンプレートの「付け直し」は、コントローラーで人数などの要約を記録する
+        if ($request->routeIs('admin.permission-templates.reapply')) {
+            return;
+        }
+
         // 名簿（成人式 DM 名簿）は個人情報で、検索語（氏名など）が URL に入るため汎用ログに残さない。
         // DM 状態の変更だけ MeiboController が要約を記録する
         if ($request->routeIs('admin.meibo.*')) {
@@ -164,6 +169,9 @@ class LogActivity
         } elseif (isset($parameters['shop'])) {
             $resourceType = 'Shop';
             $resourceId = is_object($parameters['shop']) ? $parameters['shop']->id : $parameters['shop'];
+        } elseif (isset($parameters['permissionTemplate'])) {
+            $resourceType = 'PermissionTemplate';
+            $resourceId = is_object($parameters['permissionTemplate']) ? $parameters['permissionTemplate']->id : $parameters['permissionTemplate'];
         } elseif (isset($parameters['user'])) {
             $resourceType = 'User';
             $resourceId = is_object($parameters['user']) ? $parameters['user']->id : $parameters['user'];
@@ -227,6 +235,9 @@ class LogActivity
                 case 'User':
                     $name = $model->name ?? null;
                     break;
+                case 'PermissionTemplate':
+                    $name = $model->name ?? null;
+                    break;
                 case 'Venue':
                     $name = $model->name ?? null;
                     break;
@@ -277,6 +288,7 @@ class LogActivity
                 'EventTimeslot' => '予約枠',
                 'Shop' => '店舗',
                 'User' => 'スタッフ',
+                'PermissionTemplate' => '権限テンプレート',
                 'Venue' => '会場',
                 'Customer' => '顧客',
                 'ReservationNote' => '予約メモ',
@@ -357,6 +369,12 @@ class LogActivity
             'admin.users.edit' => 'スタッフ編集画面を表示',
             'admin.users.update' => 'スタッフを更新',
             'admin.users.destroy' => 'スタッフを削除',
+            'admin.permission-templates.index' => '権限テンプレート一覧を閲覧',
+            'admin.permission-templates.create' => '権限テンプレート新規作成画面を表示',
+            'admin.permission-templates.store' => '権限テンプレートを作成',
+            'admin.permission-templates.edit' => '権限テンプレート編集画面を表示',
+            'admin.permission-templates.update' => '権限テンプレートを更新',
+            'admin.permission-templates.destroy' => '権限テンプレートを削除',
             'admin.events.images.index' => 'イベント画像一覧を閲覧',
             'admin.events.images.create' => 'イベント画像新規登録画面を表示',
             'admin.events.images.store' => 'イベント画像を登録',

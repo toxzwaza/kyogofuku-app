@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Permission enum の内容を permissions 表へ登録する（key で上書き。消しはしない）。
- * マイグレーションから呼ぶ。
+ * マイグレーションから呼ぶ。画面のチェック欄用の並びもここで作る。
  */
 class PermissionCatalog
 {
@@ -28,5 +28,27 @@ class PermissionCatalog
             ['key'],
             ['name', 'description', 'group', 'sort_order', 'updated_at']
         );
+    }
+
+    /**
+     * 権限をまとまりごとに並べたもの（スタッフ編集・テンプレート編集のチェック欄用）
+     *
+     * @return array<int, array{group: string, permissions: array<int, array{key: string, name: string, description: string}>}>
+     */
+    public static function groupsForScreen(): array
+    {
+        $groups = [];
+        foreach (Permission::GROUPS as $group) {
+            $groups[$group] = ['group' => $group, 'permissions' => []];
+        }
+        foreach (Permission::cases() as $permission) {
+            $groups[$permission->group()]['permissions'][] = [
+                'key' => $permission->value,
+                'name' => $permission->label(),
+                'description' => $permission->description(),
+            ];
+        }
+
+        return array_values(array_filter($groups, fn ($g) => $g['permissions']));
     }
 }

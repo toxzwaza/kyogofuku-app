@@ -76,6 +76,7 @@ class ActivityLog extends Model
             'EventTimeslot' => '予約枠',
             'Shop' => '店舗',
             'User' => 'スタッフ',
+            'PermissionTemplate' => '権限テンプレート',
             'Venue' => '会場',
             'Customer' => '顧客',
             'ReservationNote' => '予約メモ',

@@ -75,6 +75,26 @@
                                 </div>
 
                                 <div>
+                                    <label class="block text-sm font-medium text-brand-text mb-1">権限</label>
+                                    <p class="mb-2 text-sm text-brand-text-muted">
+                                        チェックした権限の画面・操作が使えます。チェックがない人も、クレジットの閲覧はできます。
+                                    </p>
+                                    <PermissionTemplateSelect
+                                        v-model:template-id="form.permission_template_id"
+                                        v-model:permissions="form.permissions"
+                                        class="mb-3"
+                                        :templates="permissionTemplates"
+                                        :all-keys="allPermissionKeys"
+                                    />
+                                    <div v-if="form.errors.permission_template_id" class="mb-2 text-sm text-red-600">{{ form.errors.permission_template_id }}</div>
+                                    <PermissionCheckboxes
+                                        v-model="form.permissions"
+                                        :groups="permissionGroups"
+                                    />
+                                    <div v-if="form.errors.permissions" class="mt-1 text-sm text-red-600">{{ form.errors.permissions }}</div>
+                                </div>
+
+                                <div>
                                     <label class="block text-sm font-medium text-brand-text mb-1">勤務属性</label>
                                     <select
                                         v-model="form.work_attribute_id"
@@ -199,12 +219,22 @@
 
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import PermissionCheckboxes from '@/Components/Admin/PermissionCheckboxes.vue';
+import PermissionTemplateSelect from '@/Components/Admin/PermissionTemplateSelect.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
     shops: Array,
     workAttributes: {
+        type: Array,
+        default: () => [],
+    },
+    permissionGroups: {
+        type: Array,
+        default: () => [],
+    },
+    permissionTemplates: {
         type: Array,
         default: () => [],
     },
@@ -215,6 +245,8 @@ const form = useForm({
     email: '',
     login_id: '',
     theme_color: '',
+    permissions: [],
+    permission_template_id: null,
     work_attribute_id: '',
     break_mode: 'manual',
     scheduled_break_minutes: null,
@@ -223,6 +255,8 @@ const form = useForm({
     shop_ids: [],
     main_shop_id: null,
 });
+
+const allPermissionKeys = computed(() => props.permissionGroups.flatMap((g) => g.permissions.map((p) => p.key)));
 
 const breakHint = computed(() => {
     const m = form.scheduled_break_minutes;

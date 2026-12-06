@@ -163,6 +163,14 @@ class User extends Authenticatable
     }
 
     /**
+     * 権限をどのテンプレートから付けたかの控え（段階1.5。判定には使わない）
+     */
+    public function permissionTemplate()
+    {
+        return $this->belongsTo(PermissionTemplate::class);
+    }
+
+    /**
      * 勤務属性マスタ
      */
     public function workAttribute()
