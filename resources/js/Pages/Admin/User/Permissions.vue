@@ -7,6 +7,9 @@
             description="権限ごとに、持っているスタッフを表示します。権限を変えるときは、スタッフの編集画面でチェックを付け外しします。"
         >
             <template #actions>
+                <UiButton variant="ghost" :href="route('admin.permission-templates.index')">
+                    権限テンプレート
+                </UiButton>
                 <UiButton variant="subtle" :href="route('admin.users.index')">
                     スタッフ一覧へ戻る
                 </UiButton>
@@ -15,6 +18,7 @@
 
         <p class="mb-4 text-sm text-brand-text-muted">
             「システム管理者」の印がある人は、「スタッフ・権限の管理」を持つため、すべての権限を持つ扱いです。
+            名前のあとの（）は、権限を付けたテンプレートです。「調整あり」は、テンプレートから人ごとに付け外ししている人です。
         </p>
 
         <div class="space-y-6">
@@ -36,6 +40,9 @@
                                     class="inline-flex items-center gap-1 rounded border border-brand-border px-2 py-0.5 text-sm text-brand-text hover:bg-brand-surface-2"
                                 >
                                     {{ u.name }}
+                                    <span v-if="u.template_name" class="text-xs text-brand-text-muted" data-template-name>
+                                        （{{ u.template_name }}<template v-if="u.template_adjusted">・調整あり</template>）
+                                    </span>
                                     <UiBadge v-if="u.is_system_admin" variant="primary" size="sm">システム管理者</UiBadge>
                                 </Link>
                             </li>

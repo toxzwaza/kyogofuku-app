@@ -11,6 +11,10 @@
                     <template #leading><KeyRound :size="14" /></template>
                     権限ごとの一覧
                 </UiButton>
+                <UiButton variant="subtle" :href="route('admin.permission-templates.index')">
+                    <template #leading><ShieldCheck :size="14" /></template>
+                    権限テンプレート
+                </UiButton>
                 <UiButton variant="primary" :href="route('admin.users.create')">
                     <template #leading><Plus :size="14" /></template>
                     新規追加
@@ -108,7 +112,7 @@ import {
     UiPageHeader, UiButton, UiBadge, UiDataTable, UiDialog,
     UiCard, UiFormField, UiInput, UiSelect,
 } from '@/Components/UI';
-import { Plus, Pencil, Trash2, Search, KeyRound } from 'lucide-vue-next';
+import { Plus, Pencil, Trash2, Search, KeyRound, ShieldCheck } from 'lucide-vue-next';
 
 const props = defineProps({
     users: Object,
