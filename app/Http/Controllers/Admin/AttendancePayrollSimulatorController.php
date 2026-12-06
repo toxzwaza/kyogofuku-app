@@ -18,7 +18,7 @@ class AttendancePayrollSimulatorController extends Controller
 
     public function index(Request $request)
     {
-        if (!$request->user()->isAttendanceManager()) {
+        if (! $request->user()->hasPermission('attendance.settings')) {
             abort(403);
         }
 
@@ -59,7 +59,7 @@ class AttendancePayrollSimulatorController extends Controller
 
     public function simulate(Request $request)
     {
-        if (!$request->user()->isAttendanceManager()) {
+        if (! $request->user()->hasPermission('attendance.settings')) {
             abort(403);
         }
 

@@ -32,7 +32,7 @@ class Shop extends Model
      *
      * 除外条件：
      *  - 未ログイン（公開ページ・ログイン画面）→ 制限しない
-     *  - 勤怠管理者・システム管理者 → 全グループ横断で閲覧可（制限しない）
+     *  - 「全店舗グループを見る」権限のある人 → 全グループ横断で閲覧可（制限しない）
      */
     protected static function booted(): void
     {
@@ -41,7 +41,7 @@ class Shop extends Model
             if (! $user || ! method_exists($user, 'visibleShopIds')) {
                 return;
             }
-            if (method_exists($user, 'isAttendanceManager') && $user->isAttendanceManager()) {
+            if (method_exists($user, 'canViewAllShopGroups') && $user->canViewAllShopGroups()) {
                 return; // 管理者は全グループ横断
             }
             $builder->whereIn('shops.id', $user->visibleShopIds());

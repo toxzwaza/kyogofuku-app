@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { useAdminNav, isItemActive } from '@/composables/useAdminNav.js';
+import { useAdminNav, isItemActive, canSeeNav } from '@/composables/useAdminNav.js';
 import { PanelLeftClose, PanelLeft } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -19,10 +19,10 @@ const user = computed(() => page.props.auth?.user || {});
 
 const filteredGroups = computed(() => {
     return nav
-        .filter((g) => !g.permission || user.value[g.permission])
+        .filter((g) => canSeeNav(user.value, g.permission))
         .map((g) => ({
             ...g,
-            items: g.items.filter((i) => !i.permission || user.value[i.permission]),
+            items: g.items.filter((i) => canSeeNav(user.value, i.permission)),
         }))
         .filter((g) => g.items.length > 0);
 });

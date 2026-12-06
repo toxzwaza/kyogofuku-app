@@ -14,7 +14,7 @@ class AttendancePayrollSettingController extends Controller
 
     private function ensureAttendanceManager(Request $request): void
     {
-        if (!$request->user()->isAttendanceManager()) {
+        if (! $request->user()->hasPermission('attendance.settings')) {
             abort(403);
         }
     }

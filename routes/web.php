@@ -534,6 +534,7 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->name('admin.')->group(
     // スタッフ管理
     Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
     Route::get('/users/create', [AdminUserController::class, 'create'])->name('users.create');
+    Route::get('/users/permissions', [AdminUserController::class, 'permissions'])->name('users.permissions');
     Route::post('/users', [AdminUserController::class, 'store'])->name('users.store');
     Route::get('/users/{user}/edit', [AdminUserController::class, 'edit'])->name('users.edit');
     Route::put('/users/{user}', [AdminUserController::class, 'update'])->name('users.update');

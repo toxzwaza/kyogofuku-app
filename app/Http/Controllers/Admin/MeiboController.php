@@ -43,7 +43,7 @@ class MeiboController extends Controller
     public function __construct(private MeiboQuery $query)
     {
         $this->middleware(function (Request $request, $next) {
-            abort_unless($request->user()?->isManager(), 403);
+            abort_unless($request->user()?->hasPermission('meibo.use'), 403);
 
             return $next($request);
         });

@@ -9,7 +9,7 @@ import {
 import {
     Search, Loader2, CalendarCheck, User as UserIcon, ArrowRight, ChevronRight, CornerDownLeft,
 } from 'lucide-vue-next';
-import { useAdminNav } from '@/composables/useAdminNav.js';
+import { useAdminNav, canSeeNav } from '@/composables/useAdminNav.js';
 import { useCommandPalette } from '@/composables/useCommandPalette.js';
 
 const { open, hide } = useCommandPalette();
@@ -25,10 +25,10 @@ const nav = useAdminNav();
 const user = computed(() => page.props.auth?.user || {});
 const flatNav = computed(() =>
     nav
-        .filter((g) => !g.permission || user.value[g.permission])
+        .filter((g) => canSeeNav(user.value, g.permission))
         .flatMap((g) =>
             g.items
-                .filter((i) => !i.permission || user.value[i.permission])
+                .filter((i) => canSeeNav(user.value, i.permission))
                 .map((i) => ({ ...i, group: g.group }))
         )
 );

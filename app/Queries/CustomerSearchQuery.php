@@ -112,7 +112,7 @@ class CustomerSearchQuery
         // 「すべて」や他グループの店舗IDを指定しても、自グループの店舗に必ず限定する。
         // ※「店舗なし」(NULL=導入前登録顧客) はどのグループにも属さないが、全スタッフに表示する方針のため制限対象外。
         $user = $request->user();
-        if ($user && ! $user->isAttendanceManager()) {
+        if ($user && ! $user->canViewAllShopGroups()) {
             $visible = $user->visibleShopIds();
             if (empty($customerShopIds)) {
                 // 「すべて」→自グループ全店に限定（ただし店舗なしのみ選択時は NULL 絞り込みだけを行う）

@@ -271,21 +271,26 @@ class CreditTest extends TestCase
         $admin = User::factory()->create(['attendance_role' => 'system_admin']);
         $target = User::factory()->create(['can_edit_credit' => true]);
 
+        // 権限を送らない古い画面からの保存では、クレジットの入力は変わらない
         $this->actingAs($admin)->put(route('admin.users.update', $target), [
             'name' => $target->name,
             'email' => $target->email,
             'break_mode' => 'manual',
         ]);
+        $this->assertTrue($target->fresh()->canEditCredit());
         $this->assertTrue($target->fresh()->can_edit_credit);
 
+        // 段階1からは、権限のチェック（permissions）で外す。古い列にも書き戻す
         $this->actingAs($admin)->put(route('admin.users.update', $target), [
             'name' => $target->name,
             'email' => $target->email,
             'break_mode' => 'manual',
-            'can_edit_credit' => false,
+            'permissions' => [],
         ]);
+        $this->assertFalse($target->fresh()->canEditCredit());
         $this->assertFalse($target->fresh()->can_edit_credit);
     }
+
     public function test_provisional_contract_can_be_saved_without_company_only_while_provisional(): void
     {
         $editor = $this->editor();

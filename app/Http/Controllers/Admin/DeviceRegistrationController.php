@@ -17,7 +17,7 @@ class DeviceRegistrationController extends Controller
 
     private function ensureAttendanceManager(Request $request): void
     {
-        if (! $request->user()->isAttendanceManager()) {
+        if (! $request->user()->hasPermission('device.manage')) {
             abort(403);
         }
     }

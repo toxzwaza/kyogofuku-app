@@ -34,6 +34,7 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
         $shared = array_merge(parent::share($request), [
             'auth' => [
+                // 6つの真偽は今の画面のため残す（中身は権限から計算。User.php）
                 'user' => $user ? array_merge($user->toArray(), [
                     'canManageAttendance' => $user->canManageAttendance(),
                     'isAttendanceManager' => $user->isAttendanceManager(),
@@ -41,6 +42,8 @@ class HandleInertiaRequests extends Middleware
                     'canManageUsers'      => $user->canManageUsers(),
                     'isManager'           => $user->isManager(),
                     'canEditCredit'       => $user->canEditCredit(),
+                    // 持っている権限の key（システム管理者は全部）。useAdminNav の permission: 'staff.manage' などで使う
+                    'permissions'         => $user->permissionKeys(),
                 ]) : null,
             ],
             'ziggy' => function () use ($request) {
