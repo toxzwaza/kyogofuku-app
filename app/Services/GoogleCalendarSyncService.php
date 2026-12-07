@@ -304,12 +304,36 @@ class GoogleCalendarSyncService
     public const COLOR_BASIL = '10';     // 緑：袴の予約
     public const COLOR_BLUEBERRY = '9';  // 青：前撮りの予約済み枠
 
+    /** 振袖の状態を件名の先頭で見せる記号（イベントに色を設定したとき。色で状態が分からなくなるため） */
+    public const MARK_OTHER = '△';     // 今までのグレー：未対応・その他
+    public const MARK_CHECKING = '○';  // 今までのオレンジ：確認中・返信待ち
+    public const MARK_DONE = '◎';      // 今までの赤：対応完了済み
+
+    /**
+     * イベントに設定した Google カレンダーの色（1〜11）。未設定・範囲外は null（＝今までどおりの自動の色）
+     */
+    public static function normalizeEventColorId(mixed $colorId): ?int
+    {
+        if ($colorId === null || $colorId === '' || !is_numeric($colorId)) {
+            return null;
+        }
+        $id = (int) $colorId;
+
+        return ($id >= 1 && $id <= 11) ? $id : null;
+    }
+
     /**
      * 予約に対応する Google Calendar イベント colorId（1–11）
-     * 袴は状態にかかわらず緑（状態は件名の先頭で見せる）。振袖は状態で色を変える。
+     * イベントに色を設定してあればその色（振袖も袴も）。
+     * 設定がなければ今までどおり：袴は状態にかかわらず緑（状態は件名の先頭で見せる）。振袖は状態で色を変える。
      */
-    public function calendarColorIdForReservation(?string $status, bool $isHakama): string
+    public function calendarColorIdForReservation(?string $status, bool $isHakama, mixed $eventColorId = null): string
     {
+        $eventColorId = self::normalizeEventColorId($eventColorId);
+        if ($eventColorId !== null) {
+            return (string) $eventColorId;
+        }
+
         if ($isHakama) {
             return self::COLOR_BASIL;
         }
@@ -330,18 +354,31 @@ class GoogleCalendarSyncService
     }
 
     /**
-     * 袴の予約の件名の先頭に付ける状態（色が緑だけで状態が分からないため）。未対応・その他は付けない
+     * 予約の件名の先頭に付ける状態
+     * - 袴：色が緑（またはイベントの色）だけで状態が分からないため【状態】。未対応・その他は付けない（色の設定に関係なく今までどおり）
+     * - 振袖でイベントに色を設定したとき：色で状態が分からなくなるため記号＋半角スペース（△ 未対応・その他／○ 確認中・返信待ち／◎ 対応完了済み）
+     * - 振袖で色を設定していないとき：付けない（状態は色で見せる。今までどおり）
      */
-    public function calendarSummaryPrefixForReservation(?string $status, bool $isHakama): string
+    public function calendarSummaryPrefixForReservation(?string $status, bool $isHakama, mixed $eventColorId = null): string
     {
-        if (!$isHakama) {
+        if ($isHakama) {
+            return match ($status) {
+                '確認中', '返信待ち', '対応完了済み' => "【{$status}】",
+                default => '',
+            };
+        }
+
+        if (self::normalizeEventColorId($eventColorId) === null) {
             return '';
         }
 
-        return match ($status) {
-            '確認中', '返信待ち', '対応完了済み' => "【{$status}】",
-            default => '',
+        $mark = match ($status) {
+            '確認中', '返信待ち' => self::MARK_CHECKING,
+            '対応完了済み' => self::MARK_DONE,
+            default => self::MARK_OTHER,
         };
+
+        return $mark.' ';
     }
 
     /**
@@ -472,8 +509,9 @@ class GoogleCalendarSyncService
             $reservation = $schedule->reservation;
             if ($reservation) {
                 $isHakama = (bool) $reservation->event?->isHakamaReservation();
-                $event->setColorId($this->calendarColorIdForReservation($reservation->status, $isHakama));
-                $prefix = $this->calendarSummaryPrefixForReservation($reservation->status, $isHakama);
+                $eventColorId = $reservation->event?->google_calendar_color_id;
+                $event->setColorId($this->calendarColorIdForReservation($reservation->status, $isHakama, $eventColorId));
+                $prefix = $this->calendarSummaryPrefixForReservation($reservation->status, $isHakama, $eventColorId);
                 if ($prefix !== '') {
                     $event->setSummary($prefix . $schedule->title);
                 }

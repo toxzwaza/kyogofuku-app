@@ -274,6 +274,8 @@
 
                                                 <GtmTagSelect v-model="editForm.gtm_tag_id" :gtm-tags="gtmTags" :shop-ids="editForm.shop_ids" :error="editForm.errors.gtm_tag_id" />
 
+                                                <GoogleCalendarColorSelect v-model="editForm.google_calendar_color_id" :form-type="editForm.form_type" :error="editForm.errors.google_calendar_color_id" />
+
                                                 <div>
                                                     <label class="block text-sm font-medium text-brand-text mb-1">成功ページURLテキスト</label>
                                                     <input
@@ -1203,6 +1205,7 @@ import EventNavigation from '@/Components/EventNavigation.vue';
 import MediaPicker from '@/Components/MediaPicker.vue';
 import { BarChart3 } from 'lucide-vue-next';
 import GtmTagSelect from '@/Components/GtmTagSelect.vue';
+import GoogleCalendarColorSelect from '@/Components/GoogleCalendarColorSelect.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import { formatDateJa, formatDateInputValueJa } from '@/utils/dateFormat';
@@ -1354,6 +1357,7 @@ const editForm = useForm({
     shop_ids: props.event.shops ? props.event.shops.map(shop => shop.id) : [],
     document_ids: props.event.documents ? props.event.documents.map(doc => doc.id) : [],
     gtm_tag_id: props.event.gtm_tag_id ?? null,
+    google_calendar_color_id: props.event.google_calendar_color_id ?? null,
     success_text: props.event.success_text || '',
     ended_message_text: props.event.ended_message_text || '',
     thumbnail_media_file_id: props.event.thumbnail_media_file_id || null,
@@ -1469,6 +1473,7 @@ const startEdit = () => {
     editForm.shop_ids = props.event.shops ? props.event.shops.map(shop => shop.id) : [];
     editForm.document_ids = props.event.documents ? props.event.documents.map(doc => doc.id) : [];
     editForm.gtm_tag_id = props.event.gtm_tag_id ?? null;
+    editForm.google_calendar_color_id = props.event.google_calendar_color_id ?? null;
     editForm.success_text = props.event.success_text || '';
     editForm.ended_message_text = props.event.ended_message_text || '';
     successTextError.value = '';
