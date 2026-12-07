@@ -138,6 +138,8 @@
 
                                 <GtmTagSelect v-model="form.gtm_tag_id" :gtm-tags="gtmTags" :shop-ids="form.shop_ids" :error="form.errors.gtm_tag_id" />
 
+                                <GoogleCalendarColorSelect v-model="form.google_calendar_color_id" :form-type="form.form_type" :error="form.errors.google_calendar_color_id" />
+
                                 <div>
                                     <label class="block text-sm font-medium text-brand-text mb-1">成功ページURLテキスト</label>
                                     <input
@@ -412,6 +414,7 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import GtmTagSelect from '@/Components/GtmTagSelect.vue';
+import GoogleCalendarColorSelect from '@/Components/GoogleCalendarColorSelect.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ref, watch, computed } from 'vue';
 import axios from 'axios';
@@ -446,6 +449,7 @@ const getInitialFormData = () => {
             new_venue_phone: '',
             is_public: src.is_public ?? true,
             gtm_tag_id: src.gtm_tag_id ?? null,
+            google_calendar_color_id: src.google_calendar_color_id ?? null,
             success_text: src.success_text ?? '',
             copy_from: src.id,
         };
@@ -467,6 +471,7 @@ const getInitialFormData = () => {
         new_venue_phone: '',
         is_public: true,
         gtm_tag_id: null,
+        google_calendar_color_id: null,
         success_text: '',
         copy_from: null,
     };

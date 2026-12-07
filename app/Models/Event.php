@@ -38,6 +38,7 @@ class Event extends Model
         'background_image_storage_disk',
         'cta_color_type',
         'theme_color',
+        'google_calendar_color_id',
         'lp_design_slug',
         'lp_theme_tokens',
         'form_schema',
@@ -57,6 +58,7 @@ class Event extends Model
         'slug_aliases' => 'array',
         'lp_theme_tokens' => 'array',
         'form_schema' => 'array',
+        'google_calendar_color_id' => 'integer',
     ];
 
     protected $appends = [

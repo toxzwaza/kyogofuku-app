@@ -34,9 +34,12 @@ class GoogleCalendarEventColorTest extends TestCase
         return $service->build($schedule->fresh());
     }
 
-    private function reservationSchedule(string $formType, string $status): StaffSchedule
+    private function reservationSchedule(string $formType, string $status, ?int $colorId = null): StaffSchedule
     {
-        $event = Event::create(['slug' => 't-'.uniqid('', true), 'title' => 'E', 'form_type' => $formType]);
+        $event = Event::create([
+            'slug' => 't-'.uniqid('', true), 'title' => 'E', 'form_type' => $formType,
+            'google_calendar_color_id' => $colorId,
+        ]);
         $reservation = EventReservation::create([
             'event_id' => $event->id,
             'name' => '山田 花子',
@@ -120,5 +123,48 @@ class GoogleCalendarEventColorTest extends TestCase
         $emptyEvent = $this->build($makeSchedule($empty));
         $this->assertSame('8', $emptyEvent->getColorId());
         $this->assertSame('[前撮り] 未予約（岡山スタジオ）', $emptyEvent->getSummary());
+    }
+
+    public function test_色を設定した振袖はイベントの色で件名の先頭に記号が付く(): void
+    {
+        foreach (['未対応' => '△', '確認中' => '○', '返信待ち' => '○', '対応完了済み' => '◎'] as $status => $mark) {
+            $event = $this->build($this->reservationSchedule('reservation', $status, 3));
+
+            $this->assertSame('3', $event->getColorId(), $status);
+            $this->assertSame("{$mark} 山田 花子/予約", $event->getSummary(), $status);
+        }
+    }
+
+    public function test_色を設定していない振袖は記号も付かず今までどおり(): void
+    {
+        $event = $this->build($this->reservationSchedule('reservation', '対応完了済み'));
+
+        $this->assertSame('11', $event->getColorId());
+        $this->assertSame('山田 花子/予約', $event->getSummary());
+    }
+
+    public function test_色を設定した袴は色だけ変わり件名の状態は今までどおり(): void
+    {
+        $event = $this->build($this->reservationSchedule('reservation_hakama_fukui', '確認中', 7));
+        $this->assertSame('7', $event->getColorId());
+        $this->assertSame('【確認中】山田 花子/予約', $event->getSummary());
+
+        $event = $this->build($this->reservationSchedule('reservation_hakama', '未対応', 7));
+        $this->assertSame('7', $event->getColorId());
+        $this->assertSame('山田 花子/予約', $event->getSummary());
+    }
+
+    public function test_色を設定したイベントの状態を変えると記号も変わる(): void
+    {
+        $schedule = $this->reservationSchedule('reservation', '未対応', 5);
+        $this->assertSame('△ 山田 花子/予約', $this->build($schedule)->getSummary());
+
+        $schedule->reservation->update(['status' => '確認中']);
+        $this->assertSame('○ 山田 花子/予約', $this->build($schedule)->getSummary());
+
+        $schedule->reservation->update(['status' => '対応完了済み']);
+        $event = $this->build($schedule);
+        $this->assertSame('◎ 山田 花子/予約', $event->getSummary());
+        $this->assertSame('5', $event->getColorId());
     }
 }
