@@ -257,6 +257,7 @@
         <div
             v-show="!embedPastelReserve || internalSelectedTimeslot"
             ref="customerInfoSection"
+            class="rv-customer-info"
             :class="[
                 'rv-reveal',
                 embedPastelReserve
@@ -1309,5 +1310,10 @@ const submit = () => {
 }
 .rv-schedule-mismatch a::after {
     content: ' ›';
+}
+
+/* 枠を選んで自動スクロールしたとき、見出しがモーダル上の帯に隠れないよう少し手前で止める */
+.rv-customer-info {
+    scroll-margin-top: 1.5rem;
 }
 </style>
