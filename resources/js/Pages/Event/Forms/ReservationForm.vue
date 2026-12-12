@@ -123,16 +123,32 @@
                 </svg>
                 ご来店会場 <span class="text-red-500 ml-1">*</span>
             </h2>
-            <select
-                v-model="form.venue_id"
-                required
-                class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4 bg-white text-gray-700 font-medium"
-            >
-                <option value="">選択してください</option>
-                <option v-for="venue in eventVenues" :key="venue.id" :value="venue.id">
-                    {{ venue.name }}
-                </option>
-            </select>
+            <!-- 会場ごとの空き具合（〇 空きあり／△ 残りわずか／× 満席）。押すと会場を選ぶ -->
+            <div class="rv-venue-options" role="radiogroup" aria-label="ご来店会場">
+                <button
+                    v-for="venue in eventVenues"
+                    :key="venue.id"
+                    type="button"
+                    role="radio"
+                    :aria-checked="form.venue_id == venue.id ? 'true' : 'false'"
+                    :class="[
+                        'rv-venue-option',
+                        `rv-venue-option--${venueAvailability(venue.id).status}`,
+                        form.venue_id == venue.id ? 'is-selected' : '',
+                    ]"
+                    @click="selectVenue(venue)"
+                >
+                    <span class="rv-venue-option__main">
+                        <span class="rv-venue-option__name">{{ venue.name }}</span>
+                        <span v-if="venueDateLabel(venue)" class="rv-venue-option__dates">{{ venueDateLabel(venue) }}</span>
+                    </span>
+                    <span class="rv-venue-option__status">
+                        <span class="rv-venue-option__mark" aria-hidden="true">{{ AVAILABILITY_LABELS[venueAvailability(venue.id).status].mark }}</span>
+                        <span class="rv-venue-option__label">{{ AVAILABILITY_LABELS[venueAvailability(venue.id).status].label }}</span>
+                    </span>
+                </button>
+            </div>
+            <p class="rv-venue-legend">〇 空きあり　△ 残りわずか　× 満席</p>
         </div>
 
         <!-- 予約可能な日時 -->
@@ -143,26 +159,12 @@
                 </svg>
                 予約可能な日時
             </h2>
-            <div v-if="!form.venue_id" class="mb-4 p-4 bg-yellow-50 border-l-4 border-yellow-400 rounded-lg">
-                <p class="text-yellow-800 flex items-center">
-                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                    </svg>
-                    会場を選択してください。
-                </p>
-            </div>
+            <p v-if="!form.venue_id" class="rv-guide-text">{{ GUIDE_TEXTS.chooseVenue }}</p>
             <div v-else-if="filteredTimeslots && filteredTimeslots.length === 0" class="mb-4 p-4 bg-gray-50 border-l-4 border-gray-400 rounded-lg">
                 <p class="text-gray-600">選択された会場には開催日時がありません。</p>
             </div>
             <div v-else-if="filteredTimeslots && filteredTimeslots.length > 0">
-                <div v-if="!internalSelectedTimeslot" class="mb-4 p-4 bg-yellow-50 border-l-4 border-yellow-400 rounded-lg">
-                    <p class="text-yellow-800 flex items-center">
-                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                        </svg>
-                        予約日時を選択してください。
-                    </p>
-                </div>
+                <p v-if="!internalSelectedTimeslot" class="rv-guide-text">{{ GUIDE_TEXTS.chooseTimeslot }}</p>
                 <div class="space-y-8">
                     <div
                         v-for="date in sortedGroupedTimeslotDates"
@@ -228,6 +230,27 @@
                     </div>
                 </div>
             </div>
+            <!-- 空きが少ない・満席の会場では電話を目立たせる -->
+            <div
+                v-if="form.venue_id && selectedVenuePhone && ['few', 'full'].includes(selectedVenueAvailability.status)"
+                :class="['rv-phone-callout', `rv-phone-callout--${selectedVenueAvailability.status}`]"
+            >
+                <p class="rv-phone-callout__lead">
+                    {{ selectedVenueAvailability.status === 'full' ? GUIDE_TEXTS.phoneLeadFull : GUIDE_TEXTS.phoneLeadFew }}
+                </p>
+                <a :href="`tel:${selectedVenuePhone.replace(/[^0-9+]/g, '')}`" class="rv-phone-callout__button">
+                    <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                    <span class="rv-phone-callout__button-text">
+                        <span class="rv-phone-callout__button-label">お電話でご予約</span>
+                        <span class="rv-phone-callout__button-number">{{ selectedVenuePhone }}</span>
+                    </span>
+                </a>
+            </div>
+
+            <!-- 日程が合わない方 → 通常フェアなど（イベントの管理画面で URL を入れたときだけ出す） -->
+            <p v-if="scheduleMismatchUrl" class="rv-schedule-mismatch">
+                <a :href="scheduleMismatchUrl" target="_blank" rel="noopener">日程が合わない方はこちら</a>
+            </p>
         </div>
 
         <!-- 段階表示: LPモーダルでは日時選択後にお客様情報を開く（v-showで入力値は保持） -->
@@ -815,6 +838,83 @@ const getTimeslotBadge = (timeslot) => {
     return null;
 };
 
+/**
+ * 予約フォームの案内文（文言は仮置き。ここを変えれば両 LP に効く）
+ * ボタンに見えないよう、枠や警告アイコンを付けずに文字だけで出す
+ */
+const GUIDE_TEXTS = {
+    chooseVenue: '上の会場からお選びください。',
+    chooseTimeslot: 'ご希望の時間をお選びください。',
+    phoneLeadFew: '残りわずかです。お電話でもご予約いただけます。',
+    phoneLeadFull: 'この会場のWEB予約は満席です。空き状況はお電話でお問い合わせください。',
+};
+
+/** 会場の空き具合の表示（〇△×） */
+const AVAILABILITY_LABELS = {
+    available: { mark: '〇', label: '空きあり' },
+    few: { mark: '△', label: '残りわずか' },
+    full: { mark: '×', label: '満席' },
+};
+
+/**
+ * 「残りわずか」とみなす目安：残りの枠の合計がこの数以下、または定員の合計に対する残りの割合がこの値以下
+ * （枠の定員は 2 前後のことが多いので、件数と割合の両方で見る）
+ */
+const FEW_REMAINING_MAX = 3;
+const FEW_REMAINING_RATIO = 0.3;
+
+/** 会場ごとの残り枠（公開中・今日以降の枠だけがサーバーから来る） */
+const venueAvailabilityMap = computed(() => {
+    const map = {};
+    const timeslots = props.timeslots || [];
+    for (const venue of eventVenues.value) {
+        let remaining = 0;
+        let capacity = 0;
+        for (const t of timeslots) {
+            // venue_id が無い枠は全会場で使える（filteredTimeslots と同じ扱い）
+            if (t.venue_id && t.venue_id != venue.id) continue;
+            remaining += getRemainingCapacity(t);
+            capacity += Math.max(0, t.capacity ?? 0);
+        }
+        let status = 'available';
+        if (remaining <= 0) {
+            status = 'full';
+        } else if (remaining <= FEW_REMAINING_MAX || (capacity > 0 && remaining / capacity <= FEW_REMAINING_RATIO)) {
+            status = 'few';
+        }
+        map[venue.id] = { status, remaining, capacity };
+    }
+    return map;
+});
+
+const venueAvailability = (venueId) => venueAvailabilityMap.value[venueId] || { status: 'full', remaining: 0, capacity: 0 };
+
+const selectedVenue = computed(() => eventVenues.value.find(v => v.id == form.venue_id) || null);
+
+const selectedVenueAvailability = computed(() => venueAvailability(form.venue_id));
+
+/** 電話の案内先：会場の電話番号 → なければイベントの最初の店舗 */
+const selectedVenuePhone = computed(() => {
+    return selectedVenue.value?.phone || props.shops?.[0]?.phone || '';
+});
+
+/** 「日程が合わない方はこちら」の行き先（管理画面のイベント設定。空なら出さない） */
+const scheduleMismatchUrl = computed(() => {
+    const url = (props.event?.schedule_mismatch_url || '').trim();
+    return /^https?:\/\//i.test(url) ? url : '';
+});
+
+/** 会場の選択肢に添える開催日（例「12/19・20」「12/26〜28」） */
+const venueDateLabel = (venue) => {
+    return formatVenueDates(venue.dates)
+        .map(block => `${block.monthLabel.replace('月', '/')}${block.dayParts.join('・').replace(/, /g, '・').replace(/ ~ /g, '〜')}`)
+        .join(' / ');
+};
+
+const selectVenue = (venue) => {
+    form.venue_id = venue.id;
+};
+
 // URLパラメータからフォームの初期値を取得
 const getUrlParam = (key, defaultValue = '') => {
     return urlParams.has(key) ? urlParams.get(key) : defaultValue;
@@ -1043,3 +1143,171 @@ const submit = () => {
 };
 </script>
 
+
+<style scoped>
+/* 会場の選択肢（空き具合つき） */
+.rv-venue-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.rv-venue-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 12px 14px;
+    text-align: left;
+    background: #fff;
+    border: 2px solid #e5e7eb;
+    border-radius: 12px;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.rv-venue-option:hover {
+    border-color: var(--pink-soft, #f9a8d4);
+}
+.rv-venue-option.is-selected {
+    border-color: var(--pink, #db2777);
+    background: var(--pink-mist, #fdf2f8);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pink, #db2777) 18%, transparent);
+}
+.rv-venue-option:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--pink, #db2777) 45%, transparent);
+    outline-offset: 2px;
+}
+.rv-venue-option__main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.rv-venue-option__name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1f2937;
+    overflow-wrap: anywhere;
+}
+.rv-venue-option__dates {
+    margin-top: 2px;
+    font-size: 13px;
+    color: #6b7280;
+}
+.rv-venue-option__status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+    min-width: 64px;
+    line-height: 1.2;
+}
+.rv-venue-option__mark {
+    font-size: 22px;
+    font-weight: 700;
+}
+.rv-venue-option__label {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.rv-venue-option--available .rv-venue-option__status {
+    color: #15803d;
+}
+.rv-venue-option--few .rv-venue-option__status {
+    color: #c2410c;
+}
+.rv-venue-option--full {
+    background: #f5f5f5;
+}
+.rv-venue-option--full .rv-venue-option__status,
+.rv-venue-option--full .rv-venue-option__name {
+    color: #9ca3af;
+}
+.rv-venue-legend {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #9ca3af;
+}
+
+/* 案内文（ボタンに見えないよう枠・背景・アイコンなし） */
+.rv-guide-text {
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: #6b7280;
+}
+
+/* 電話の案内（残りわずか・満席の会場） */
+.rv-phone-callout {
+    margin-top: 20px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 2px solid #fdba74;
+    background: #fff7ed;
+}
+.rv-phone-callout--full {
+    border-color: #f87171;
+    background: #fef2f2;
+}
+.rv-phone-callout__lead {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #9a3412;
+}
+.rv-phone-callout--full .rv-phone-callout__lead {
+    color: #b91c1c;
+}
+.rv-phone-callout__button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 56px;
+    padding: 10px 16px;
+    border-radius: 9999px;
+    background: #16a34a;
+    color: #fff;
+    text-decoration: none;
+    box-shadow: 0 4px 14px rgba(22, 163, 74, 0.3);
+}
+.rv-phone-callout__button:hover {
+    background: #15803d;
+}
+.rv-phone-callout__button svg {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+}
+.rv-phone-callout__button-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.25;
+}
+.rv-phone-callout__button-label {
+    font-size: 16px;
+    font-weight: 700;
+}
+.rv-phone-callout__button-number {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+}
+
+/* 日程が合わない方はこちら */
+.rv-schedule-mismatch {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 15px;
+}
+.rv-schedule-mismatch a {
+    color: var(--pink, #db2777);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.rv-schedule-mismatch a::after {
+    content: ' ›';
+}
+</style>
