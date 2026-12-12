@@ -25,6 +25,7 @@ class Event extends Model
         'gtm_tag_id',
         'success_text',
         'ended_message_text',
+        'schedule_mismatch_url',
         'cta_background_path',
         'cta_web_button_path',
         'cta_phone_button_path',
