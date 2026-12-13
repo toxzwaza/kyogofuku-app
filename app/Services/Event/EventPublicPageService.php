@@ -92,7 +92,7 @@ class EventPublicPageService
                 }
             }
 
-            $slideshowModels = \App\Models\Slideshow::with('images')
+            $slideshowModels = \App\Models\Slideshow::with('images.mediaFile')
                 ->whereIn('id', array_unique($allSlideshowIds))
                 ->get();
 
@@ -110,6 +110,9 @@ class EventPublicPageService
                             'path' => $image->url,
                             'alt' => $image->alt,
                             'sort_order' => $image->sort_order,
+                            // 横流し（マーキー）で読み込み前から画像の幅を決めるための寸法（不明なら null）
+                            'width' => $image->mediaFile?->width,
+                            'height' => $image->mediaFile?->height,
                         ];
                     })->sortBy('sort_order')->values()->toArray(),
                 ];
