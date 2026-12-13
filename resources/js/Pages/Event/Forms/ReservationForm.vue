@@ -1,6 +1,9 @@
 <template>
     <form
+        novalidate
         @submit.prevent="submit"
+        @focusin="onFocusIn"
+        @focusout="onFocusOut"
         :class="[
             embedPastelReserve ? 'pastel-reserve-embed' : '',
             embedPastelReserve ? 'space-y-6' : 'space-y-6 sm:space-y-8',
@@ -272,23 +275,17 @@
                 お客様情報
             </h3>
             
-            <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
-                    <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                    予約日時 <span class="text-red-500 ml-1">*</span>
-                </label>
-                <input
-                    type="text"
-                    :value="internalSelectedTimeslot ? formatDateTime(internalSelectedTimeslot.start_at) : ''"
-                    readonly
-                    class="w-full rounded-lg border-2 border-gray-300 shadow-sm bg-gray-50 py-3 px-4 text-gray-700 font-medium"
-                />
+            <div v-if="internalSelectedTimeslot" class="ux-selected-card" data-ux="selected-card">
+                <div class="ux-selected-card__body">
+                    <p class="ux-selected-card__label">ご予約の日時</p>
+                    <p class="ux-selected-card__date">{{ formatDateTime(internalSelectedTimeslot.start_at) }}</p>
+                    <p v-if="selectedVenue" class="ux-selected-card__venue">{{ selectedVenue.name }}</p>
+                </div>
+                <button type="button" class="ux-selected-card__change" @click="changeTimeslot">変更</button>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
+                <div data-field="name">
                     <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
                         <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -298,13 +295,18 @@
                     <input
                         v-model="form.name"
                         type="text"
+                        autocomplete="name"
+                        enterkeyhint="next"
+                        @blur="touch('name')"
+                        :class="fieldClass('name')"
                         required
                         class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4"
-                        placeholder="山田 太郎"
+                        placeholder="山田 花子"
                     />
+                    <p v-if="fieldError('name')" class="ux-field-error">{{ fieldError('name') }}</p>
                 </div>
 
-                <div>
+                <div data-field="furigana">
                     <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
                         <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
@@ -314,14 +316,18 @@
                     <input
                         v-model="form.furigana"
                         type="text"
+                        enterkeyhint="next"
+                        @blur="touch('furigana')"
+                        :class="fieldClass('furigana')"
                         required
                         class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4"
-                        placeholder="ヤマダ タロウ"
+                        placeholder="ヤマダ ハナコ"
                     />
+                <p v-if="fieldError('furigana')" class="ux-field-error">{{ fieldError('furigana') }}</p>
                 </div>
             </div>
 
-            <div>
+            <div data-field="email">
                 <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
                     <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -331,13 +337,19 @@
                 <input
                     v-model="form.email"
                     type="email"
+                    autocomplete="email"
+                    inputmode="email"
+                    enterkeyhint="next"
+                    @blur="touch('email')"
+                    :class="fieldClass('email')"
                     required
                     class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4"
                     placeholder="example@email.com"
                 />
+                <p v-if="fieldError('email')" class="ux-field-error">{{ fieldError('email') }}</p>
             </div>
 
-            <div>
+            <div data-field="phone">
                 <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
                     <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
@@ -347,13 +359,19 @@
                 <input
                     v-model="form.phone"
                     type="tel"
+                    autocomplete="tel"
+                    inputmode="tel"
+                    enterkeyhint="next"
+                    @blur="touch('phone')"
+                    :class="fieldClass('phone')"
                     required
                     class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4"
                     placeholder="090-1234-5678"
                 />
+                <p v-if="fieldError('phone')" class="ux-field-error">{{ fieldError('phone') }}</p>
             </div>
 
-            <div>
+            <div data-field="has_visited_before">
                 <label class="block text-sm font-semibold text-gray-700 mb-3">過去当店のご来店はありますか</label>
                 <div class="flex space-x-6">
                     <label class="flex items-center cursor-pointer group">
@@ -377,7 +395,7 @@
                 </div>
             </div>
 
-            <div>
+            <div data-field="postal_code">
                 <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
                     <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -388,15 +406,22 @@
                 <input
                     v-model="form.postal_code"
                     type="text"
+                    autocomplete="postal-code"
+                    inputmode="numeric"
+                    enterkeyhint="next"
+                    @input="onPostalInput"
+                    :class="fieldClass('postal_code')"
                     required
                     placeholder="例: 700-0012"
-                    @blur="searchAddress"
+                    @blur="touch('postal_code'); searchAddress()"
                     class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4"
                 />
+                <p v-if="fieldError('postal_code')" class="ux-field-error">{{ fieldError('postal_code') }}</p>
+                <p v-if="addressFilled" class="ux-field-ok">住所を入れました。番地・建物名を足してください</p>
                 <p class="mt-1 text-xs text-gray-500">郵便番号を入力すると住所が自動で入力されます</p>
             </div>
 
-            <div>
+            <div data-field="address">
                 <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
                     <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -407,10 +432,15 @@
                 <input
                     v-model="form.address"
                     type="text"
+                    autocomplete="street-address"
+                    enterkeyhint="next"
+                    @blur="touch('address')"
+                    :class="fieldClass('address')"
                     required
                     class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4"
-                    placeholder="東京都渋谷区..."
+                    placeholder="岡山県岡山市北区〇〇町1-2-3"
                 />
+                <p v-if="fieldError('address')" class="ux-field-error">{{ fieldError('address') }}</p>
                 <p class="mt-1.5 flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1.5 text-sm font-medium text-amber-800 border border-amber-300">
                     <svg class="w-4 h-4 flex-shrink-0 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -420,21 +450,28 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
+                <div data-field="birth_date">
                     <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center">
                         <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
                         生年月日 <span class="text-red-500 ml-1">*</span>
                     </label>
-                    <input
-                        v-model="form.birth_date"
-                        type="text"
-                        required
-                        placeholder="例: 20000101 または 2000-01-01"
-                        maxlength="10"
-                        class="w-full rounded-lg border-2 border-gray-300 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200 transition-all duration-200 py-3 px-4"
-                    />
+                    <div class="ux-birth" role="group" aria-label="生年月日">
+                        <select v-model="birthYear" autocomplete="bday-year" aria-label="年" :class="['ux-birth__year', fieldClass('birth_date')]" @blur="birthYear && birthMonth && birthDay && touch('birth_date')">
+                            <option value="">年</option>
+                            <option v-for="o in BIRTH_YEAR_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+                        </select>
+                        <select v-model="birthMonth" autocomplete="bday-month" aria-label="月" :class="['ux-birth__month', fieldClass('birth_date')]">
+                            <option value="">月</option>
+                            <option v-for="m in 12" :key="m" :value="String(m)">{{ m }}月</option>
+                        </select>
+                        <select v-model="birthDay" autocomplete="bday-day" aria-label="日" :class="['ux-birth__day', fieldClass('birth_date')]">
+                            <option value="">日</option>
+                            <option v-for="d in birthDayCount" :key="d" :value="String(d)">{{ d }}日</option>
+                        </select>
+                    </div>
+                <p v-if="fieldError('birth_date')" class="ux-field-error">{{ fieldError('birth_date') }}</p>
                 </div>
 
                 <div>
@@ -484,6 +521,12 @@
                 </div>
             </div>
 
+            <details class="ux-optional" data-ux="optional" data-field="optional">
+                <summary class="ux-optional__summary">
+                    <span>任意の項目（来店のきっかけ・ご希望のプランなど）</span>
+                    <span class="ux-optional__hint">入力しなくてもご予約いただけます</span>
+                </summary>
+                <div class="ux-optional__body space-y-6">
             <div>
                 <label class="block text-sm font-semibold text-gray-700 mb-3 flex items-center">
                     <svg class="w-4 h-4 mr-1 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -615,27 +658,30 @@
                 ></textarea>
             </div>
 
-            <div class="pt-6 border-t border-gray-200">
-                <label class="flex items-start cursor-pointer">
+                </div>
+            </details>
+
+            <div class="pt-6 border-t border-gray-200" data-field="privacy_agreed">
+                <label :class="['flex items-start cursor-pointer ux-privacy', privacyError ? 'ux-privacy--error' : '']" tabindex="-1">
                     <input
                         v-model="form.privacy_agreed"
                         type="checkbox"
                         class="mt-1 rounded border-gray-300 text-pink-600 shadow-sm focus:border-pink-500 focus:ring-2 focus:ring-pink-200"
+                        @change="touch('privacy_agreed')"
                     />
                     <span class="ml-2 text-sm text-gray-700">個人情報の取り扱いに同意する</span>
                 </label>
+                <p v-if="privacyError" class="ux-field-error">確認へ進むには、同意にチェックを入れてください</p>
             </div>
 
-            <div class="pt-6">
+            <!-- 確認ボタン：LP の予約モーダルでは画面下に固定（スマホで文字を入力中は隠す） -->
+            <div :class="['pt-6', embedPastelReserve ? 'ux-submit-bar' : '', embedPastelReserve && keyboardOpen ? 'is-keyboard-open' : '']" data-ux="submit-bar">
                 <button
                     type="submit"
-                    :disabled="!internalSelectedTimeslot || processing || !form.privacy_agreed"
-                    class="w-full bg-gradient-to-r from-pink-600 to-rose-600 text-white py-4 px-6 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl hover:from-pink-700 hover:to-rose-700 transform hover:scale-[1.02] transition-all duration-200 disabled:bg-gray-400 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none flex items-center justify-center"
+                    :disabled="!internalSelectedTimeslot || processing"
+                    :class="['w-full bg-gradient-to-r from-pink-600 to-rose-600 text-white py-4 px-6 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl hover:from-pink-700 hover:to-rose-700 transition-all duration-200 disabled:bg-gray-400 disabled:cursor-not-allowed disabled:shadow-none flex items-center justify-center', remainingRequired > 0 ? 'is-incomplete' : 'is-ready']"
                 >
-                    <svg v-if="!processing" class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    {{ processing ? '確認中...' : '送信内容の確認へ' }}
+                    {{ submitLabel }}
                 </button>
             </div>
         </div>
@@ -643,7 +689,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import { formatDateJaWithWeekday } from '@/utils/dateFormat';
@@ -1113,6 +1159,168 @@ const searchAddress = async () => {
     }
 };
 
+// ===== 入力のしやすさ（欄を離れたときに確かめる・ゆるく受け付ける）=====
+// 全角数字・いろいろなハイフンは受け付け、欄を離れたときに半角へ直す。半角カナは全角に、ひらがなはカタカナに直す
+const toHalfWidthDigits = (v) => String(v ?? '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+const HYPHEN_LIKE = /[‐‑‒–—―−ー－ｰ]/g;
+const normalizeNumberLike = (v) => toHalfWidthDigits(v).replace(HYPHEN_LIKE, '-').replace(/[\s　]/g, '');
+const normalizeEmail = (v) => String(v ?? '').normalize('NFKC').replace(/[\s　]/g, '');
+const normalizeFurigana = (v) => String(v ?? '')
+    .normalize('NFKC')
+    .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60))
+    .replace(/[\s　]+/g, ' ')
+    .trim();
+const digitsOf = (v) => normalizeNumberLike(v).replace(/[^0-9]/g, '');
+
+// 欄を離れたときに見た目の値も直す（送る値の形は今までと同じ文字列）
+const NORMALIZERS = {
+    name: (v) => String(v ?? '').trim(),
+    furigana: normalizeFurigana,
+    email: normalizeEmail,
+    phone: (v) => normalizeNumberLike(v).replace(/[^0-9+\-()]/g, ''),
+    postal_code: (v) => normalizeNumberLike(v).replace(/[^0-9-]/g, ''),
+    address: (v) => String(v ?? '').trim(),
+};
+
+// 管理画面から入れるとき（fromAdmin）は形のチェックをせず、空かどうかだけを見る
+const checkFormat = !props.fromAdmin;
+const isValidDate = (v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? ''));
+    if (!m) return false;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]);
+};
+const VALIDATORS = {
+    name: (v) => (String(v ?? '').trim() ? '' : 'お名前を入力してください'),
+    furigana: (v) => {
+        const n = normalizeFurigana(v);
+        if (!n) return 'フリガナを入力してください';
+        return !checkFormat || /^[ァ-ヶー・ ー]+$/.test(n) ? '' : 'カタカナかひらがなで入力してください';
+    },
+    email: (v) => {
+        const n = normalizeEmail(v);
+        if (!n) return 'メールアドレスを入力してください';
+        return !checkFormat || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(n) ? '' : 'メールアドレスの形をご確認ください（例：hanako@example.com）';
+    },
+    phone: (v) => {
+        const raw = normalizeNumberLike(v);
+        const d = digitsOf(v);
+        if (!d) return '電話番号を入力してください';
+        if (!checkFormat) return '';
+        return /^0\d{9,10}$/.test(d) || (raw.startsWith('+') && d.length >= 10) ? '' : '電話番号は 0 から始まる10〜11桁でご入力ください';
+    },
+    postal_code: (v) => {
+        const d = digitsOf(v);
+        if (!d) return '郵便番号を入力してください';
+        return !checkFormat || d.length === 7 ? '' : '郵便番号は7桁でご入力ください';
+    },
+    address: (v) => (String(v ?? '').trim() ? '' : '住所を入力してください'),
+    birth_date: (v) => (!v ? '生年月日を選んでください' : (isValidDate(normalizeBirthDate(String(v))) ? '' : '生年月日をご確認ください')),
+};
+const touched = ref({});
+const touch = (key) => {
+    if (NORMALIZERS[key] && form[key]) {
+        const n = NORMALIZERS[key](form[key]);
+        if (n !== form[key]) form[key] = n;
+    }
+    touched.value = { ...touched.value, [key]: true };
+};
+const fieldError = (key) => (touched.value[key] ? VALIDATORS[key](form[key]) : '');
+const fieldClass = (key) => {
+    if (!touched.value[key]) return '';
+    return VALIDATORS[key](form[key]) ? 'ux-input--error' : 'ux-input--ok';
+};
+const REQUIRED_KEYS = ['name', 'furigana', 'email', 'phone', 'postal_code', 'address', 'birth_date'];
+// ボタンに出す「あと◯項目」。個人情報の同意も数える
+const remainingRequired = computed(() =>
+    REQUIRED_KEYS.filter((k) => !!VALIDATORS[k](form[k])).length + (form.privacy_agreed ? 0 : 1),
+);
+const privacyError = computed(() => touched.value.privacy_agreed && !form.privacy_agreed);
+const submitLabel = computed(() => {
+    if (processing.value) return '確認中...';
+    return remainingRequired.value > 0 ? `確認へ進む（あと${remainingRequired.value}項目）` : '入力内容を確認する';
+});
+
+const addressFilled = ref(false);
+const onPostalInput = async () => {
+    const d = digitsOf(form.postal_code);
+    if (d.length === 7) {
+        const before = form.address;
+        await searchAddress();
+        addressFilled.value = !!form.address && form.address !== before;
+    }
+};
+
+// ===== 生年月日（年・月・日を選ぶ）。そろったら form.birth_date に YYYY-MM-DD を入れる（成人式の年度は今までの watch で計算）=====
+const thisYear = new Date().getFullYear();
+const toWareki = (y) => {
+    if (y >= 2019) return `令和${y - 2018 === 1 ? '元' : y - 2018}年`;
+    if (y >= 1989) return `平成${y - 1988 === 1 ? '元' : y - 1988}年`;
+    return `昭和${y - 1925}年`;
+};
+const BIRTH_YEAR_OPTIONS = Array.from({ length: thisYear - 10 - 1940 + 1 }, (_, i) => {
+    const y = thisYear - 10 - i;
+    return { value: String(y), label: `${y}年（${toWareki(y)}）` };
+});
+const initialBirth = (() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalizeBirthDate(String(form.birth_date || '')) || '');
+    return m ? { y: m[1], m: String(Number(m[2])), d: String(Number(m[3])) } : { y: '', m: '', d: '' };
+})();
+const birthYear = ref(initialBirth.y);
+const birthMonth = ref(initialBirth.m);
+const birthDay = ref(initialBirth.d);
+const birthDayCount = computed(() => {
+    if (!birthMonth.value) return 31;
+    const y = Number(birthYear.value) || 2000; // 年が未選択なら閏年として扱い 2/29 も出す
+    return new Date(y, Number(birthMonth.value), 0).getDate();
+});
+watch([birthYear, birthMonth, birthDay], ([y, m, d]) => {
+    if (d && Number(d) > birthDayCount.value) {
+        birthDay.value = '';
+        return;
+    }
+    if (y && m && d) {
+        form.birth_date = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        touch('birth_date');
+    } else {
+        form.birth_date = '';
+    }
+});
+
+// ===== 画面下に固定した確認ボタン：スマホで文字を入力中（キーボードが出ている間）は隠して入力欄と重ならないようにする =====
+const keyboardOpen = ref(false);
+const isTextEntry = (el) =>
+    !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(el.type)));
+const isCoarsePointer = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+const onFocusIn = (e) => {
+    if (isCoarsePointer() && isTextEntry(e.target)) keyboardOpen.value = true;
+};
+const onFocusOut = () => {
+    // 次の欄へ移るときに帯がちらつかないよう少し待つ
+    setTimeout(() => {
+        if (!isTextEntry(document.activeElement)) keyboardOpen.value = false;
+    }, 120);
+};
+let baseViewportHeight = 0;
+const onViewportResize = () => {
+    const vv = window.visualViewport;
+    if (!vv || !isCoarsePointer()) return;
+    baseViewportHeight = Math.max(baseViewportHeight, vv.height);
+    // 画面の高さが 3/4 より縮んだらキーボードが出ているとみなす（Android はフォーカスが残ったまま閉じることがある）
+    keyboardOpen.value = vv.height < baseViewportHeight * 0.75 && isTextEntry(document.activeElement);
+};
+onMounted(() => {
+    window.visualViewport?.addEventListener('resize', onViewportResize);
+});
+onBeforeUnmount(() => {
+    window.visualViewport?.removeEventListener('resize', onViewportResize);
+});
+
+const changeTimeslot = () => {
+    const el = document.querySelector('.rv-venue-options') || document.querySelector('form');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
 const formatDateTime = (datetime) => {
     const date = new Date(datetime);
     return date.toLocaleString('ja-JP', {
@@ -1127,6 +1335,16 @@ const formatDateTime = (datetime) => {
 const submit = () => {
     if (!internalSelectedTimeslot.value) {
         alert('予約日時を選択してください。');
+        return;
+    }
+    REQUIRED_KEYS.forEach(touch);
+    touch('privacy_agreed');
+    if (remainingRequired.value > 0) {
+        nextTick(() => {
+            const el = document.querySelector('.ux-input--error, .ux-privacy--error');
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (el && typeof el.focus === 'function' && !isCoarsePointer()) el.focus({ preventScroll: true });
+        });
         return;
     }
 
@@ -1146,145 +1364,150 @@ const submit = () => {
 
 
 <style scoped>
-/* 会場の選択肢（空き具合つき） */
+/* 色・角丸は pastel-reserve-inertia.css の --rv-* を使う（LP 以外で使われるときは右の値になる） */
+
+/* ---- 会場の選択肢（空き具合つき） ---- */
 .rv-venue-options {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 .rv-venue-option {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 16px;
     width: 100%;
-    min-height: 56px;
-    padding: 12px 14px;
+    min-height: 64px;
+    padding: 12px 16px;
     text-align: left;
     background: #fff;
-    border: 2px solid #e5e7eb;
-    border-radius: 12px;
+    border: 1px solid var(--rv-line-strong, #c4c9d0);
+    border-radius: var(--rv-radius, 12px);
     transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
-.rv-venue-option:hover {
-    border-color: var(--pink-soft, #f9a8d4);
+.rv-venue-option:hover:not(.rv-venue-option--full) {
+    border-color: var(--rv-primary, #8a3b57);
 }
 .rv-venue-option.is-selected {
-    border-color: var(--pink, #db2777);
-    background: var(--pink-mist, #fdf2f8);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pink, #db2777) 18%, transparent);
+    border-color: var(--rv-primary, #8a3b57);
+    background: var(--rv-primary-soft, #fdf3f6);
+    box-shadow: 0 0 0 3px var(--rv-primary-ring, rgba(232, 114, 154, 0.28));
 }
 .rv-venue-option:focus-visible {
-    outline: 3px solid color-mix(in srgb, var(--pink, #db2777) 45%, transparent);
+    outline: 3px solid var(--rv-primary-ring, rgba(232, 114, 154, 0.4));
     outline-offset: 2px;
 }
 .rv-venue-option__main {
     display: flex;
     flex-direction: column;
+    gap: 4px;
     min-width: 0;
 }
 .rv-venue-option__name {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 700;
-    color: #1f2937;
+    line-height: 1.4;
+    color: var(--rv-ink, #1f2328);
     overflow-wrap: anywhere;
 }
 .rv-venue-option__dates {
-    margin-top: 2px;
     font-size: 13px;
-    color: #6b7280;
+    line-height: 1.4;
+    color: var(--rv-sub, #646b75);
 }
 .rv-venue-option__status {
-    display: flex;
-    flex-direction: column;
+    display: inline-flex;
     align-items: center;
+    gap: 4px;
     flex-shrink: 0;
-    min-width: 64px;
-    line-height: 1.2;
-}
-.rv-venue-option__mark {
-    font-size: 22px;
+    min-height: 28px;
+    padding: 4px 8px;
+    border-radius: 9999px;
+    font-size: 13px;
     font-weight: 700;
-}
-.rv-venue-option__label {
-    font-size: 12px;
-    font-weight: 700;
+    line-height: 1;
     white-space: nowrap;
 }
+.rv-venue-option__mark {
+    font-size: 14px;
+}
 .rv-venue-option--available .rv-venue-option__status {
-    color: #15803d;
+    color: var(--rv-primary, #8a3b57);
+    background: var(--rv-primary-soft, #fdf3f6);
 }
 .rv-venue-option--few .rv-venue-option__status {
-    color: #c2410c;
+    color: var(--rv-accent, #8a6116);
+    background: var(--rv-accent-soft, #fbf6ea);
 }
 .rv-venue-option--full {
-    background: #f5f5f5;
+    background: var(--rv-surface, #f6f6f7);
+    border-color: var(--rv-line, #e4e6ea);
 }
-.rv-venue-option--full .rv-venue-option__status,
-.rv-venue-option--full .rv-venue-option__name {
-    color: #9ca3af;
+.rv-venue-option--full .rv-venue-option__name,
+.rv-venue-option--full .rv-venue-option__dates {
+    color: #8b929c;
+}
+.rv-venue-option--full .rv-venue-option__status {
+    color: #5b626c;
+    background: #eceef1;
 }
 .rv-venue-legend {
-    margin-top: 6px;
-    font-size: 12px;
-    color: #9ca3af;
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--rv-sub, #646b75);
 }
 
-/* 案内文（ボタンに見えないよう枠・背景・アイコンなし） */
+/* 案内文（ボタンに見えないよう枠・背景なし） */
 .rv-guide-text {
-    margin: 0 0 12px;
+    margin: 0 0 16px;
     font-size: 14px;
-    color: #6b7280;
+    line-height: 1.6;
+    color: var(--rv-sub, #646b75);
 }
 
-/* 電話の案内（残りわずか・満席の会場） */
+/* ---- 電話の案内（残りわずか・満席の会場）：差し色 ---- */
 .rv-phone-callout {
-    margin-top: 20px;
-    padding: 14px;
-    border-radius: 12px;
-    border: 2px solid #fdba74;
-    background: #fff7ed;
-}
-.rv-phone-callout--full {
-    border-color: #f87171;
-    background: #fef2f2;
+    margin-top: 24px;
+    padding: 16px;
+    border-radius: var(--rv-radius-lg, 16px);
+    border: 1px solid var(--rv-accent-line, #e8d6a8);
+    background: var(--rv-accent-soft, #fbf6ea);
 }
 .rv-phone-callout__lead {
-    margin: 0 0 10px;
+    margin: 0 0 16px;
     font-size: 14px;
     font-weight: 700;
-    color: #9a3412;
-}
-.rv-phone-callout--full .rv-phone-callout__lead {
-    color: #b91c1c;
+    line-height: 1.6;
+    color: var(--rv-ink, #1f2328);
 }
 .rv-phone-callout__button {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
     min-height: 56px;
-    padding: 10px 16px;
-    border-radius: 9999px;
-    background: #16a34a;
+    padding: 8px 16px;
+    border-radius: var(--rv-radius, 12px);
+    background: var(--rv-accent, #8a6116);
     color: #fff;
     text-decoration: none;
-    box-shadow: 0 4px 14px rgba(22, 163, 74, 0.3);
+    transition: filter 0.15s ease;
 }
 .rv-phone-callout__button:hover {
-    background: #15803d;
+    filter: brightness(0.92);
 }
 .rv-phone-callout__button svg {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     flex-shrink: 0;
 }
 .rv-phone-callout__button-text {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    line-height: 1.25;
+    line-height: 1.3;
 }
 .rv-phone-callout__button-label {
     font-size: 16px;
@@ -1296,24 +1519,201 @@ const submit = () => {
     letter-spacing: 0.04em;
 }
 
-/* 日程が合わない方はこちら */
+/* ---- 日程が合わない方はこちら（44px の押せる高さ） ---- */
 .rv-schedule-mismatch {
-    margin-top: 20px;
+    margin-top: 16px;
     text-align: center;
-    font-size: 15px;
 }
 .rv-schedule-mismatch a {
-    color: var(--pink, #db2777);
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 15px;
     font-weight: 700;
+    color: var(--rv-primary, #8a3b57);
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
 }
 .rv-schedule-mismatch a::after {
-    content: ' ›';
+    content: '›';
+    margin-left: 4px;
+    text-decoration: none;
 }
 
 /* 枠を選んで自動スクロールしたとき、見出しがモーダル上の帯に隠れないよう少し手前で止める */
 .rv-customer-info {
     scroll-margin-top: 1.5rem;
+}
+
+/* ---- 選んだ日時のカード（入力中も上に固定） ---- */
+.ux-selected-card {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    background: var(--rv-primary-soft, #fdf3f6);
+    border: 1px solid var(--rv-primary-line, #f0bccd);
+    border-radius: var(--rv-radius, 12px);
+    box-shadow: 0 4px 12px -8px rgba(31, 35, 40, 0.25);
+}
+.ux-selected-card__body {
+    min-width: 0;
+}
+.ux-selected-card__label {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--rv-primary, #8a3b57);
+}
+.ux-selected-card__date {
+    margin-top: 2px;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--rv-ink, #1f2328);
+}
+.ux-selected-card__venue {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--rv-text, #3d4450);
+}
+.ux-selected-card__change {
+    flex-shrink: 0;
+    min-width: 64px;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--rv-primary, #8a3b57);
+    background: #fff;
+    border: 1px solid var(--rv-primary-line, #f0bccd);
+    border-radius: var(--rv-radius, 12px);
+}
+
+/* ---- 入力チェックの表示 ---- */
+.ux-input--error,
+.lp-pastel-root .pastel-reserve-embed input.ux-input--error,
+.lp-pastel-root .pastel-reserve-embed select.ux-input--error {
+    border-color: var(--rv-error, #b42318) !important;
+    background-color: var(--rv-error-soft, #fef3f2) !important;
+}
+.ux-field-error {
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--rv-error, #b42318);
+    font-weight: 600;
+}
+.ux-field-ok {
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--rv-primary, #8a3b57);
+    font-weight: 600;
+}
+.ux-privacy--error span {
+    color: var(--rv-error, #b42318) !important;
+}
+
+/* ---- 生年月日（年・月・日） ---- */
+.ux-birth {
+    display: grid;
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+}
+.ux-birth select {
+    width: 100%;
+    min-width: 0;
+    padding-right: 32px !important;
+}
+
+/* ---- 任意の項目（たたむ） ---- */
+.ux-optional {
+    border: 1px solid var(--rv-line, #e4e6ea);
+    border-radius: var(--rv-radius, 12px);
+    background: #fff;
+}
+.ux-optional__summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 56px;
+    justify-content: center;
+    padding: 12px 16px 12px 44px;
+    position: relative;
+    cursor: pointer;
+    list-style: none;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--rv-ink, #1f2328);
+}
+.ux-optional__summary::-webkit-details-marker { display: none; }
+.ux-optional__summary::before {
+    content: '+';
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    font-size: 16px;
+    line-height: 1;
+    color: #fff;
+    background: var(--rv-primary, #8a3b57);
+}
+.ux-optional[open] .ux-optional__summary::before { content: '−'; }
+.ux-optional__hint {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--rv-sub, #646b75);
+}
+.ux-optional__body {
+    padding: 8px 16px 24px;
+    border-top: 1px solid var(--rv-line, #e4e6ea);
+}
+
+/* ---- 確認ボタンを画面下に固定（スクロールする入れ物 .rv-main の下端） ---- */
+.ux-submit-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    margin: 0 -24px -32px;
+    padding: 16px 24px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 1px solid var(--rv-line, #e4e6ea);
+    box-shadow: 0 -8px 16px -12px rgba(31, 35, 40, 0.25);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+@media (max-width: 639px) {
+    .event-show-reserve-modal .ux-submit-bar {
+        margin: 0 -16px -32px;
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+}
+@media (max-width: 600px) {
+    .reserve-page .ux-submit-bar {
+        margin: 0 -18px -24px;
+        padding-left: 18px !important;
+        padding-right: 18px !important;
+    }
+}
+/* スマホで文字を入力中はキーボードと重ならないよう隠す */
+.ux-submit-bar.is-keyboard-open {
+    position: static;
+    box-shadow: none;
+    border-top: none;
+    background: transparent;
 }
 </style>

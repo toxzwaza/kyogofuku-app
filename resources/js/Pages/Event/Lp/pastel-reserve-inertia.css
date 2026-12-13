@@ -344,3 +344,533 @@
     font-size: 12px !important;
     padding: 3px 10px !important;
 }
+
+
+/* ==========================================================================
+   2026-12 予約フォームのデザイン（色・余白・文字をそろえる）
+   - 色：主の色（LP のテーマ色 --pink を暗めにして白文字でも読める濃さ）・差し色（金茶）・グレーの段階
+   - 余白：8px 刻み（8 / 16 / 24 / 32）。まとまりの間は広く、まとまりの中は狭く
+   - 文字：見出し 18px・ラベル 14px・入力 16px（iOS の自動拡大を防ぐ）・補足 13px
+   - 押せるところは高さ 44px 以上。入力欄とボタンは角丸 12px・枠 1px にそろえる
+   ========================================================================== */
+.lp-pastel-root.lp-reserve-page {
+    /* 主の色：テーマ色を約半分の濃さに沈める（どのテーマ色でも白文字とのコントラスト 4.5:1 以上を目安に） */
+    --rv-primary: color-mix(in srgb, var(--pink, #e8729a) 52%, #1f0b14);
+    --rv-primary-hover: color-mix(in srgb, var(--pink, #e8729a) 42%, #1f0b14);
+    --rv-primary-soft: color-mix(in srgb, var(--pink, #e8729a) 9%, #fff);
+    --rv-primary-line: color-mix(in srgb, var(--pink, #e8729a) 38%, #fff);
+    --rv-primary-ring: color-mix(in srgb, var(--pink, #e8729a) 28%, transparent);
+    /* 差し色：金茶（残りわずか・電話・補足の注意） */
+    --rv-accent: #8a6116;
+    --rv-accent-soft: #fbf6ea;
+    --rv-accent-line: #e8d6a8;
+    /* グレーの段階 */
+    --rv-ink: #1f2328;
+    --rv-text: #3d4450;
+    --rv-sub: #646b75;
+    --rv-line: #e4e6ea;
+    --rv-line-strong: #c4c9d0;
+    --rv-surface: #f6f6f7;
+    /* エラー（意味の色。ここだけ赤） */
+    --rv-error: #b42318;
+    --rv-error-soft: #fef3f2;
+    --rv-radius: 12px;
+    --rv-radius-lg: 16px;
+}
+
+/* ---- モーダルの枠（スマホでは全画面のシートにして入力に集中できるようにする） ---- */
+.event-show-pastel-root .event-show-reserve-modal.lp-pastel-root.lp-reserve-page {
+    background: #fff;
+    border-color: var(--rv-line) !important;
+}
+.event-show-reserve-modal .rv-header {
+    padding: 16px 16px 16px 24px;
+    background: #fff;
+    border-bottom: 1px solid var(--rv-line);
+}
+.event-show-reserve-modal .event-show-modal-heading {
+    font-size: 16px;
+    color: var(--rv-ink);
+    line-height: 1.5;
+}
+.event-show-reserve-modal .event-show-modal-kicker {
+    margin-top: 4px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--rv-sub);
+}
+.event-show-reserve-modal .rv-header button[aria-label='閉じる'] {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: -8px -8px 0 0;
+    color: var(--rv-text) !important;
+}
+.event-show-pastel-root .event-show-reserve-modal .rv-main {
+    background: #fff;
+    /* 下に固定する確認ボタンを画面の端に付けるため、スクロールの入れ物には余白を持たせない */
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}
+.event-show-reserve-modal .rv-container {
+    padding: 0;
+    max-width: none;
+}
+.event-show-reserve-modal .rv-panel {
+    background: #fff;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 24px 24px 32px;
+    animation: none;
+}
+@media (max-width: 639px) {
+    .event-show-reserve-backdrop {
+        padding: 0 !important;
+        align-items: stretch !important;
+    }
+    .event-show-pastel-root .event-show-reserve-modal.lp-pastel-root.lp-reserve-page {
+        max-width: none !important;
+        max-height: none !important;
+        height: 100% !important;
+        height: 100dvh !important;
+        border: none !important;
+        border-radius: 0 !important;
+    }
+    .event-show-reserve-modal .rv-panel {
+        padding: 24px 16px 32px;
+    }
+}
+
+/* ---- ステップ ---- */
+.event-show-reserve-modal .rv-steps {
+    margin: 0;
+    padding: 16px 24px;
+    gap: 8px;
+    background: var(--rv-surface);
+    border-bottom: 1px solid var(--rv-line);
+}
+.lp-pastel-root.lp-reserve-page .rv-step-num {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 14px !important;
+    font-weight: 700;
+    font-family: inherit;
+    background: #fff;
+    color: var(--rv-sub);
+    border: 1px solid var(--rv-line-strong);
+    box-shadow: none;
+}
+.lp-pastel-root.lp-reserve-page .rv-step-label {
+    font-size: 12px !important;
+    color: var(--rv-sub);
+    letter-spacing: 0.02em;
+}
+.lp-pastel-root.lp-reserve-page .rv-step-line {
+    background: var(--rv-line-strong);
+}
+.lp-pastel-root.lp-reserve-page .rv-step-line.done {
+    background: var(--rv-primary);
+}
+.lp-pastel-root.lp-reserve-page .rv-step.done .rv-step-num {
+    background: var(--rv-primary-soft);
+    color: var(--rv-primary);
+    border-color: var(--rv-primary-line);
+}
+.lp-pastel-root.lp-reserve-page .pastel-secondary-active .rv-step-num,
+.lp-pastel-root.lp-reserve-page .rv-step.active .rv-step-num {
+    background: var(--rv-primary);
+    color: #fff;
+    border-color: var(--rv-primary);
+    box-shadow: none;
+    transform: none;
+}
+.lp-pastel-root.lp-reserve-page .pastel-secondary-active .rv-step-label,
+.lp-pastel-root.lp-reserve-page .rv-step.active .rv-step-label {
+    color: var(--rv-ink);
+    font-weight: 700;
+}
+
+/* ---- 見出し・ラベル・補足 ---- */
+.lp-pastel-root.lp-reserve-page .rv-panel-title {
+    font-size: 18px;
+    color: var(--rv-ink);
+    letter-spacing: 0.04em;
+    margin-bottom: 16px;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed h2.text-xl {
+    font-size: 18px;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+    color: var(--rv-ink);
+    margin-bottom: 16px !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed h3.text-lg {
+    font-size: 18px !important;
+    letter-spacing: 0.04em;
+    color: var(--rv-ink);
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+    margin: 0 0 16px !important;
+}
+/* 日付ごとの小見出し（12月20日（日）など） */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .space-y-8 h3.text-lg {
+    font-family: inherit;
+    font-size: 15px !important;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin-bottom: 8px !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed h2 svg,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed h3 svg,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label svg {
+    display: none;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.block.text-sm {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--rv-text);
+    margin-bottom: 8px !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .text-red-500 {
+    color: var(--rv-error) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .text-xs.text-gray-500,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed p.mt-1.text-xs {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--rv-sub) !important;
+    margin-top: 8px;
+}
+/* 「番地・建物名までご入力ください」などの注意：差し色で控えめに */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed [class*='bg-amber-50'] {
+    margin-top: 8px;
+    padding: 8px 12px;
+    font-size: 13px !important;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--rv-accent) !important;
+    background: var(--rv-accent-soft) !important;
+    border: none !important;
+    border-radius: 8px;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed [class*='bg-amber-50'] svg {
+    display: none;
+}
+/* お客様情報のまとまり：同じまとまりの中は 24px、まとまりの間は 32〜40px */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed.space-y-6 > * + * {
+    margin-top: 40px !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .rv-customer-info > * + * {
+    margin-top: 24px !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .rv-customer-info .grid.gap-6 {
+    gap: 24px;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .mb-8 {
+    margin-bottom: 0 !important;
+}
+/* Tailwind のピンク文字をテーマの主の色（読みやすい濃さ）へ */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed [class*='text-pink-'],
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed [class*='text-pink-'] {
+    color: var(--rv-primary) !important;
+}
+
+/* ---- 入力欄・選択 ---- */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input[type='text'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input[type='email'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input[type='tel'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input[type='number'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input[type='date'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed select,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed textarea {
+    min-height: 48px !important;
+    padding: 12px 16px !important;
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+    color: var(--rv-ink) !important;
+    background-color: #fff !important;
+    border: 1px solid var(--rv-line-strong) !important;
+    border-radius: var(--rv-radius) !important;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input::placeholder,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed textarea::placeholder {
+    color: #9aa1ab;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input:focus,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed select:focus,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed textarea:focus {
+    outline: none;
+    border-color: var(--rv-primary) !important;
+    box-shadow: 0 0 0 3px var(--rv-primary-ring) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input[type='checkbox'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed input[type='radio'] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--rv-primary);
+    color: var(--rv-primary);
+    border-color: var(--rv-line-strong);
+}
+/* ラジオ・チェックの行は 44px の押せる高さ */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.flex.items-center.cursor-pointer,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.flex.items-start.cursor-pointer {
+    min-height: 44px;
+    align-items: center;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.cursor-pointer span.text-sm {
+    font-size: 15px;
+    color: var(--rv-ink);
+}
+
+/* ---- 時間のボタン ---- */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].p-4 {
+    min-height: 64px;
+    padding: 12px 16px !important;
+    background: #fff !important;
+    border: 1px solid var(--rv-line-strong) !important;
+    border-radius: var(--rv-radius) !important;
+    color: var(--rv-ink) !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].p-4:hover:not(:disabled) {
+    border-color: var(--rv-primary) !important;
+    background: var(--rv-primary-soft) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].p-4 .font-bold {
+    font-size: 18px !important;
+    letter-spacing: 0.02em;
+    color: var(--rv-ink) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].p-4 p.text-xs {
+    font-size: 13px !important;
+    color: var(--rv-sub) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].border-pink-500 {
+    background: var(--rv-primary) !important;
+    border-color: var(--rv-primary) !important;
+    box-shadow: 0 0 0 3px var(--rv-primary-ring) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].border-pink-500 .font-bold,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].border-pink-500 p.text-xs {
+    color: #fff !important;
+}
+/* 枠のバッジ：残りわずか＝差し色、ねらい目＝主の色の淡色、受付終了＝グレー */
+.event-show-reserve-modal .pastel-reserve-embed [class*='from-rose-400'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed [class*='from-rose-400'] {
+    background: var(--rv-accent-soft) !important;
+    color: var(--rv-accent) !important;
+    box-shadow: none !important;
+    --tw-ring-color: var(--rv-accent-line) !important;
+    font-size: 12px !important;
+    padding: 2px 8px !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed [class*='from-amber-300'] {
+    background: var(--rv-primary-soft) !important;
+    color: var(--rv-primary) !important;
+    box-shadow: none !important;
+    --tw-ring-color: var(--rv-primary-line) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button .rounded-full span.mr-1 {
+    display: none;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].border-pink-500 .rounded-full {
+    background: #fff !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].p-4:disabled {
+    background: var(--rv-surface) !important;
+    border-color: var(--rv-line) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button'].p-4:disabled .font-bold {
+    color: #8b929c !important;
+    text-decoration-color: #b3b9c1;
+}
+.event-show-reserve-modal .grid button[type='button']:disabled [class*='from-gray-400'],
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid button[type='button']:disabled [class*='from-gray-400'] {
+    background: #5b626c !important;
+    color: #fff !important;
+    box-shadow: none !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .space-y-8 > * {
+    padding-bottom: 24px !important;
+    border-color: var(--rv-line) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .space-y-8 > * + * {
+    margin-top: 24px !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .space-y-8 > *:last-child {
+    padding-bottom: 0 !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .grid.gap-3 {
+    gap: 8px;
+}
+
+/* ---- 主のボタン（確認へ進む） ---- */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed button[type='submit'] {
+    min-height: 52px;
+    padding: 12px 24px !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.04em !important;
+    white-space: nowrap;
+    color: #fff !important;
+    background: var(--rv-primary) !important;
+    border: none !important;
+    border-radius: var(--rv-radius) !important;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--rv-primary) 24%, transparent) !important;
+    transform: none !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed button[type='submit']:hover:not(:disabled) {
+    background: var(--rv-primary-hover) !important;
+    transform: none !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed button[type='submit']:disabled {
+    background: var(--rv-line) !important;
+    color: var(--rv-sub) !important;
+    box-shadow: none !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed button[type='submit'] svg {
+    display: none;
+}
+
+/* ---- 確認画面 ---- */
+/* スマホでも読みやすいよう「ラベル（上）・値（下）」を左に、「修正」を右に置く */
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-flow: row dense;
+    column-gap: 16px;
+    row-gap: 4px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--rv-line);
+    align-items: start;
+    text-align: left;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group > .flex.items-center.space-x-2,
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group > :not(.flex.items-center.space-x-2):not(.cf-fix) {
+    grid-column: 1;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group > .cf-fix {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group label {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 1.5;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    color: var(--rv-sub) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group p,
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group > div.flex-1 {
+    font-size: 15px !important;
+    line-height: 1.6;
+    font-weight: 500;
+    color: var(--rv-ink) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group [class*='bg-pink-100'] {
+    background: var(--rv-primary-soft) !important;
+    color: var(--rv-primary) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group [class*='bg-pink-50'] {
+    background: var(--rv-surface) !important;
+    border-color: var(--rv-line) !important;
+    margin-left: 0 !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-nav {
+    margin-top: 32px;
+    gap: 8px;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-btn {
+    min-height: 52px;
+    padding: 12px 20px;
+    font-size: 16px;
+    letter-spacing: 0.04em;
+    border-radius: var(--rv-radius);
+    white-space: nowrap;
+    transition: background 0.15s ease;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-btn-back {
+    flex: 0 0 auto;
+    color: var(--rv-text);
+    background: #fff;
+    border: 1px solid var(--rv-line-strong);
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-btn-submit {
+    flex: 1 1 auto;
+    color: #fff;
+    background: var(--rv-primary);
+    border: none;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--rv-primary) 24%, transparent);
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-btn-submit:hover:not(:disabled) {
+    background: var(--rv-primary-hover);
+    transform: none;
+}
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* ---- チェック・ラジオの選択肢の行（来店動機・検討中のプランなど） ----
+   [class*="bg-pink-50"] が hover:bg-pink-50 にも当たり、選ぶ前から塗られていたので打ち消す */
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.border-2 {
+    min-height: 48px;
+    padding: 12px 16px !important;
+    background-color: #fff !important;
+    border-width: 1px !important;
+    border-color: var(--rv-line-strong) !important;
+    border-radius: var(--rv-radius) !important;
+    color: var(--rv-text);
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.border-2:hover {
+    border-color: var(--rv-primary) !important;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.border-2:has(input:checked) {
+    background-color: var(--rv-primary-soft) !important;
+    border-color: var(--rv-primary) !important;
+    color: var(--rv-ink);
+    font-weight: 700;
+}
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed label.border-2 + label.border-2,
+.lp-pastel-root.lp-reserve-page .pastel-reserve-embed .space-y-3 > label.border-2 + label.border-2 {
+    margin-top: 8px !important;
+}
+
+/* 確認画面：アイコンを隠したぶん、ラベルの左のすき間（space-x-2）を消す */
+.lp-pastel-root.lp-reserve-page .pastel-confirm-embed .pastel-confirm-body .group > .flex.items-center.space-x-2 > * {
+    margin-left: 0 !important;
+}
+
+/* 確認画面のボタン：スマホでは「この内容で予約する」を上・全幅に、「入力に戻る」をその下に */
+@media (max-width: 480px) {
+    .lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-nav {
+        display: flex !important;
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 8px;
+    }
+    .lp-pastel-root.lp-reserve-page .pastel-confirm-embed .rv-nav .rv-btn {
+        width: 100% !important;
+        max-width: none !important;
+        flex: none !important;
+        margin: 0 !important;
+    }
+}
+
+/* 予約だけのページ（PastelFestReserve）：overflow-x: hidden だと入れ物がスクロール扱いになり、
+   下に固定する確認ボタン（sticky）が画面の下に付かない。横のはみ出しは clip で切る（古い端末は hidden のまま） */
+@supports (overflow-x: clip) {
+    .lp-pastel-root.lp-reserve-page.reserve-page {
+        overflow-x: clip !important;
+        overflow-y: visible !important;
+    }
+}

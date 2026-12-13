@@ -18,6 +18,15 @@
             <p class="text-gray-500 text-xs sm:text-sm">内容をご確認の上、送信ボタンを押してください</p>
         </div>
         
+        <!-- ご予約の日時・会場（いちばん上に大きく） -->
+        <section v-if="showHero" class="cf-hero" aria-label="ご予約の日時と会場">
+            <p class="cf-hero__label">ご予約の日時</p>
+            <p class="cf-hero__date">{{ heroDate }}</p>
+            <p class="cf-hero__time">{{ heroTime }}</p>
+            <p v-if="selectedVenueName" class="cf-hero__venue">{{ selectedVenueName }}</p>
+            <button type="button" class="cf-hero__fix" @click="fix('venue')">日時・会場を変更</button>
+        </section>
+
         <!-- メインカード -->
         <div
             :class="
@@ -50,8 +59,8 @@
                             : 'grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 lg:gap-6'
                     "
                 >
-                    <!-- 予約日時 -->
-                    <div class="group">
+                    <!-- 予約日時（上の大きな表示がないとき＝袴のフォームだけ） -->
+                    <div v-if="!showHero" class="group">
                         <div class="flex items-center space-x-2 mb-2">
                             <div class="w-7 h-7 sm:w-8 sm:h-8 bg-pink-100 rounded-lg flex items-center justify-center group-hover:bg-pink-200 transition-colors flex-shrink-0">
                                 <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -97,6 +106,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">お名前</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="お名前を修正" @click="fix('name')">修正</button>
                         <p class="text-gray-900 font-medium text-base sm:text-lg pl-9 sm:pl-10 break-words">{{ formData.name }}</p>
                     </div>
 
@@ -110,6 +120,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">フリガナ</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="フリガナを修正" @click="fix('furigana')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ formData.furigana || '-' }}</p>
                     </div>
 
@@ -123,6 +134,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">メールアドレス</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="メールアドレスを修正" @click="fix('email')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-all">{{ formData.email }}</p>
                     </div>
 
@@ -136,6 +148,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">電話番号</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="電話番号を修正" @click="fix('phone')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ formData.phone }}</p>
                     </div>
 
@@ -150,6 +163,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">ご来店会場</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="ご来店会場を修正" @click="fix('venue')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ selectedVenueName || '-' }}</p>
                     </div>
 
@@ -163,6 +177,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">過去当店のご来店</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="過去当店のご来店を修正" @click="fix('has_visited_before')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10">
                             <span :class="formData.has_visited_before ? 'text-pink-600 font-semibold' : 'text-gray-500'">
                                 {{ formData.has_visited_before ? 'あり' : 'なし' }}
@@ -181,6 +196,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">郵便番号</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="郵便番号を修正" @click="fix('postal_code')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ formatPostalCode(formData.postal_code) }}</p>
                     </div>
 
@@ -194,6 +210,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">住所</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="住所を修正" @click="fix('address')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ formData.address || '-' }}</p>
                     </div>
 
@@ -207,6 +224,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">生年月日</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="生年月日を修正" @click="fix('birth_date')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ formData.birth_date ? formatDateJa(formData.birth_date) : '-' }}</p>
                     </div>
 
@@ -220,6 +238,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">成人式予定年月</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="成人式予定年月を修正" @click="fix('seijin_year')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ formData.seijin_year ? formData.seijin_year + '年' : '-' }}</p>
                     </div>
 
@@ -338,6 +357,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">来店動機</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="来店動機を修正" @click="fix('optional')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10">
                             <span v-if="formData.visit_reasons && formData.visit_reasons.length > 0" class="inline-flex flex-wrap gap-1.5 sm:gap-2">
                                 <span v-for="(reason, index) in formData.visit_reasons" :key="index" 
@@ -384,6 +404,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">検討中のプラン</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="検討中のプランを修正" @click="fix('optional')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10">
                             <span v-if="formData.considering_plans && formData.considering_plans.length > 0" class="inline-flex flex-wrap gap-1.5 sm:gap-2">
                                 <span v-for="(plan, index) in formData.considering_plans" :key="index" 
@@ -405,6 +426,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">ご紹介者様お名前</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="ご紹介者様お名前を修正" @click="fix('optional')">修正</button>
                         <p class="text-gray-900 font-medium text-sm sm:text-base pl-9 sm:pl-10 break-words">{{ formData.referred_by_name || '-' }}</p>
                     </div>
 
@@ -418,6 +440,7 @@
                             </div>
                             <label class="text-xs font-semibold text-gray-500 uppercase tracking-wide">お問い合わせ内容</label>
                         </div>
+                        <button v-if="canFix" type="button" class="cf-fix" aria-label="お問い合わせ内容を修正" @click="fix('optional')">修正</button>
                         <div class="bg-pink-50 rounded-lg p-3 sm:p-4 border border-pink-200 ml-9 sm:ml-10">
                             <p class="text-gray-900 whitespace-pre-wrap leading-relaxed text-sm sm:text-base">{{ formData.inquiry_message || '-' }}</p>
                         </div>
@@ -440,7 +463,7 @@
                 <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                 </svg>
-                <span>戻る</span>
+                <span>{{ canFix ? '入力に戻る' : '戻る' }}</span>
             </button>
             <button
                 type="button"
@@ -459,7 +482,7 @@
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
-                <span>{{ processing ? '送信中...' : '送信する' }}</span>
+                <span>{{ processing ? '送信中...' : submitLabel }}</span>
             </button>
         </div>
     </div>
@@ -486,6 +509,25 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['back']);
+
+// 振袖などのフォーム（袴は今までどおり）：上に日時・会場を大きく出し、項目ごとに「修正」を出す
+const showHero = computed(() => !!props.embedPastelReserve && !isHakamaForm(props.event.form_type));
+const canFix = showHero;
+// 「修正」は入力値を保ったままフォームに戻り、その欄へ移る（受け取る側は @back="(field) => …"）
+const fix = (field) => emit('back', field);
+const submitLabel = computed(() => (isHakamaForm(props.event.form_type) ? '送信する' : 'この内容で予約する'));
+const heroParts = computed(() => {
+    const dt = props.formData?.reservation_datetime;
+    const d = dt ? new Date(dt) : null;
+    if (!d || Number.isNaN(d.getTime())) return { date: '-', time: '' };
+    const w = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
+    return {
+        date: `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${w}）`,
+        time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}〜`,
+    };
+});
+const heroDate = computed(() => heroParts.value.date);
+const heroTime = computed(() => heroParts.value.time);
 
 const processing = ref(false);
 
@@ -588,3 +630,74 @@ onMounted(() => {
 });
 </script>
 
+<style scoped>
+/* 色は pastel-reserve-inertia.css の --rv-*（LP の外では右の値） */
+.cf-hero {
+    position: relative;
+    margin-bottom: 24px;
+    padding: 24px;
+    text-align: center;
+    background: var(--rv-primary-soft, #fdf3f6);
+    border: 1px solid var(--rv-primary-line, #f0bccd);
+    border-radius: var(--rv-radius-lg, 16px);
+}
+.cf-hero__label {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--rv-primary, #8a3b57);
+}
+.cf-hero__date {
+    margin-top: 8px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--rv-ink, #1f2328);
+}
+.cf-hero__time {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--rv-ink, #1f2328);
+}
+.cf-hero__venue {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 4px 16px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--rv-primary, #8a3b57);
+    background: #fff;
+    border-radius: 9999px;
+}
+.cf-hero__fix {
+    display: block;
+    margin: 8px auto 0;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--rv-primary, #8a3b57);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.cf-fix {
+    min-width: 56px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--rv-primary, #8a3b57);
+    background: #fff;
+    border: 1px solid var(--rv-line-strong, #c4c9d0);
+    border-radius: var(--rv-radius, 12px);
+    white-space: nowrap;
+    justify-self: end;
+}
+.cf-fix:hover {
+    border-color: var(--rv-primary, #8a3b57);
+    background: var(--rv-primary-soft, #fdf3f6);
+}
+</style>
