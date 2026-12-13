@@ -467,6 +467,8 @@ class EventController extends Controller
             'google_calendar_color_id' => 'sometimes|nullable|integer|between:1,11',
             'success_text' => 'nullable|string|max:255|regex:/^[a-zA-Z0-9_-]+$/',
             'ended_message_text' => 'nullable|string|max:1000',
+            // 予約フォームの「日程が合わない方はこちら」の行き先。送らない更新（旧画面など）では今の値を変えない
+            'schedule_mismatch_url' => ['sometimes', 'nullable', 'url', 'regex:/^https?:\/\//i', 'max:1024'],
             'utm_analytics_enabled' => 'boolean',
             'shop_ids' => 'nullable|array',
             'shop_ids.*' => 'exists:shops,id',

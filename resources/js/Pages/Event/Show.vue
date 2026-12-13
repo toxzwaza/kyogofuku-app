@@ -189,8 +189,7 @@
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                         </svg>
                                     </span>
-                                    <span class="cta-inline-button__label">予約する</span>
-                                    <span class="cta-inline-button__sub">空き枠を確認</span>
+                                    <span class="cta-inline-button__label">空き状況を確認して予約</span>
                                 </span>
                             </button>
                         </div>
@@ -297,7 +296,7 @@
                     :event="event"
                     :form-data="confirmFormData"
                     :venues="venues"
-                    @back="currentStep = 'form'"
+                    @back="onConfirmBack"
                 />
             </div>
 
@@ -334,7 +333,7 @@
         <!-- 固定ボタン（予約フォームの場合のみ、かつ終了していない場合、かつ成功ページ表示時ではない場合） -->
         <!-- WEB予約・電話予約の有効フラグで表示制御。片方無効ならもう片方が flex-1 で全幅。両方無効なら非表示 -->
         <div
-            v-if="isTimeslotReservationForm && !isEnded && !showSuccess && !isLoading && (event.cta_web_button_enabled || event.cta_phone_button_enabled)"
+            v-if="isTimeslotReservationForm && !isEnded && !showSuccess && !isLoading && !showReservationForm && (event.cta_web_button_enabled || event.cta_phone_button_enabled)"
             :class="[
                 'event-show-fixed-cta fixed bottom-0 left-0 right-0 z-50 p-4',
                 !event.cta_background_url && 'event-show-fixed-cta--pastel-fallback',
@@ -351,7 +350,7 @@
                     class="lp-fixed-cta lp-fixed-cta--web flex-1"
                 >
                     <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                    WEB来店予約
+                    {{ FIXED_CTA_WEB_LABEL }}
                 </button>
                 <a
                     v-if="event.cta_phone_button_enabled"
@@ -367,7 +366,7 @@
         <!-- 予約フォームモーダル（PastelFestReserve と同系の rv-header / ステップ / rv-panel） -->
         <div
             v-if="showReservationForm && isTimeslotReservationForm && !isEnded && !showSuccess"
-            class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-3"
+            class="event-show-reserve-backdrop fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-3"
             style="background-color: rgba(92, 74, 90, 0.45);"
             @click.self="closeForm"
         >
@@ -439,7 +438,7 @@
                                     :venues="venues"
                                     :from-admin="fromAdmin"
                                     :embed-pastel-reserve="embedPastelReserveUi"
-                                    @back="currentStep = 'form'"
+                                    @back="onConfirmBack"
                                 />
                             </div>
 
@@ -471,6 +470,7 @@ import '../../../lp_design/reserve.css';
 import './event-show-pastel.css';
 import './Lp/pastel-reserve-inertia.css';
 import { isHakamaForm, isTimeslotReservationForm as isTimeslotReservationFormType } from '@/utils/formTypes';
+import { backToReserveForm } from '@/utils/reserveConfirmBack';
 
 const props = defineProps({
     event: Object,
@@ -521,6 +521,11 @@ const embedPastelReserveUi = computed(() => isTimeslotReservationForm.value);
 
 const selectedTimeslot = ref(null);
 const showReservationForm = ref(false);
+
+// 画面下の固定ボタンの文言（変えるときはここだけ直す）
+const FIXED_CTA_WEB_LABEL = '空きを見て予約';
+
+const onConfirmBack = (field) => backToReserveForm(currentStep, field);
 const currentStep = ref(props.showSuccess ? 'success' : 'form'); // 'form', 'confirm', 'success'
 const confirmFormData = ref(props.successFormData || null);
 const isLoading = ref(false);

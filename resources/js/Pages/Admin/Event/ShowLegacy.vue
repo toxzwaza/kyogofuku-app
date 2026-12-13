@@ -115,6 +115,13 @@
                                                 <span v-else class="text-gray-400">未設定</span>
                                             </dd>
                                         </div>
+                                        <div v-if="event.form_type === 'reservation'" class="sm:col-span-2">
+                                            <dt class="text-sm font-medium text-gray-500">「日程が合わない方はこちら」の行き先</dt>
+                                            <dd class="mt-1 text-sm text-gray-900 break-all">
+                                                <a v-if="event.schedule_mismatch_url" :href="event.schedule_mismatch_url" target="_blank" rel="noopener" class="underline">{{ event.schedule_mismatch_url }}</a>
+                                                <span v-else class="text-gray-400">未設定（予約フォームにリンクを出しません）</span>
+                                            </dd>
+                                        </div>
                                         <div>
                                             <dt class="text-sm font-medium text-gray-500">公開状態</dt>
                                             <dd class="mt-1">
@@ -288,6 +295,19 @@
                                                     ></textarea>
                                                     <p class="mt-1 text-xs text-gray-500">公開ページで受付終了後に表示される「このイベントは〇月〇日をもって終了いたしました。」の下に、改行して赤色で表示されます。未入力の場合は表示しません。</p>
                                                     <div v-if="editForm.errors.ended_message_text" class="mt-1 text-sm text-red-600">{{ editForm.errors.ended_message_text }}</div>
+                                                </div>
+
+                                                <div v-if="editForm.form_type === 'reservation'" class="sm:col-span-2">
+                                                    <label class="block text-sm font-medium text-gray-700 mb-1">「日程が合わない方はこちら」の行き先URL</label>
+                                                    <input
+                                                        v-model="editForm.schedule_mismatch_url"
+                                                        type="url"
+                                                        inputmode="url"
+                                                        class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                        placeholder="例: https://kyogofuku-event.com/event/reservation_store_kouichi"
+                                                    />
+                                                    <p class="mt-1 text-xs text-gray-500">予約フォームの日時の下に「日程が合わない方はこちら」のリンクを出し、このURLへ案内します（通常フェアのページなど）。空欄ならリンクを出しません。</p>
+                                                    <div v-if="editForm.errors.schedule_mismatch_url" class="mt-1 text-sm text-red-600">{{ editForm.errors.schedule_mismatch_url }}</div>
                                                 </div>
                                             </div>
 
@@ -1186,6 +1206,7 @@ const editForm = useForm({
     google_calendar_color_id: props.event.google_calendar_color_id ?? null,
     success_text: props.event.success_text || '',
     ended_message_text: props.event.ended_message_text || '',
+    schedule_mismatch_url: props.event.schedule_mismatch_url || '',
 });
 
 const newVenueForm = useForm({
@@ -1277,6 +1298,7 @@ const startEdit = () => {
     editForm.google_calendar_color_id = props.event.google_calendar_color_id ?? null;
     editForm.success_text = props.event.success_text || '';
     editForm.ended_message_text = props.event.ended_message_text || '';
+    editForm.schedule_mismatch_url = props.event.schedule_mismatch_url || '';
     successTextError.value = '';
     slugError.value = '';
 };

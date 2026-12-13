@@ -68,7 +68,7 @@
                             :venues="venues"
                             :from-admin="fromAdmin"
                             :embed-pastel-reserve="embedPastelReserveUi"
-                            @back="currentStep = 'form'"
+                            @back="(field) => backToReserveForm(currentStep, field)"
                         />
                     </div>
 
@@ -96,6 +96,7 @@
 <script setup>
 import '@lp_design/style.css';
 import { isHakamaForm, isTimeslotReservationForm } from '@/utils/formTypes';
+import { backToReserveForm } from '@/utils/reserveConfirmBack';
 import '@lp_design/reserve.css';
 import './pastel-reserve-inertia.css';
 import { ref, computed, defineAsyncComponent } from 'vue';
