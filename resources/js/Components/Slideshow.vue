@@ -5,19 +5,31 @@
         :style="{ '--slide-interval': interval + 'ms' }"
     >
         <!-- マーキー（横流しフィルムストリップ・ichinoya風）1スライドショー=1レーン -->
+        <!--
+            画像には width/height 属性（実寸。無ければ仮の 2:3）を付け、読み込み前から帯の幅が決まるようにする。
+            動きは JS（Web Animations API）が帯の幅を px で測って一定の速さで流す（marqueeSetup 参照）。
+            JS が動かない環境では CSS アニメーション（従来どおり）で流れる。
+        -->
         <div v-if="isMarquee && images && images.length > 0" class="lp-marquee">
-            <div class="lp-marquee__lane">
+            <div class="lp-marquee__lane" :class="{ 'lp-marquee__lane--static': reducedMotion }">
                 <div
+                    ref="marqueeStripRef"
                     class="lp-marquee__strip"
-                    :class="{ 'lp-marquee__strip--reverse': type === 'marquee_reverse' }"
+                    :class="{
+                        'lp-marquee__strip--reverse': type === 'marquee_reverse',
+                        'lp-marquee__strip--js': marqueeJsControlled,
+                    }"
                     :style="{ animationDuration: `${images.length * 6}s` }"
                 >
                     <img
-                        v-for="(image, i) in [...images, ...images]"
+                        v-for="(image, i) in marqueeImages"
                         :key="`m-${i}`"
                         :src="image.path"
                         :alt="image.alt || 'スライドショー画像'"
-                        loading="lazy"
+                        :width="marqueeImageSize(image).width"
+                        :height="marqueeImageSize(image).height"
+                        :aria-hidden="i >= images.length ? 'true' : undefined"
+                        decoding="async"
                     />
                 </div>
             </div>
@@ -200,6 +212,157 @@ const isMarquee = computed(() => props.type === 'marquee' || props.type === 'mar
 const isAnimating = ref(false);
 const showModal = ref(false);
 
+// ===== マーキー（横流し） =====
+// 画像の寸法がデータに無いときの仮の寸法（LP の写真の多くが 667×1000 の縦長）。
+// width/height 属性はブラウザ上で `aspect-ratio: auto 幅/高さ` になり、読み込み後は実際の比率に置き換わる。
+const MARQUEE_FALLBACK_SIZE = { width: 667, height: 1000 };
+// 速さ：帯の高さ 1px あたり 0.1176px/秒（PC 260px → 約30.6px/秒、スマホ 210px → 約24.7px/秒）。
+// 667×1000 の写真1枚ぶん（余白込み）を約6秒で流す、従来の見た目の速さに合わせている。
+const MARQUEE_SPEED_PER_HEIGHT = 0.1176;
+// 画像がそろうのを待つ上限（回線が遅くても、この時間が過ぎたら決まっている幅で流し始める）
+const MARQUEE_READY_TIMEOUT_MS = 4000;
+
+const marqueeStripRef = ref(null);
+// Web Animations API が使えるブラウザでは最初から JS で動かす（CSS アニメーションは止める）
+const marqueeJsControlled = ref(typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function');
+const reducedMotion = ref(false);
+
+const marqueeImages = computed(() => {
+    if (!props.images) return [];
+    // 動きを減らす設定のときは流さないので、2周ぶん並べる必要がない
+    return reducedMotion.value ? props.images : [...props.images, ...props.images];
+});
+
+const marqueeImageSize = (image) => {
+    const w = Number(image?.width);
+    const h = Number(image?.height);
+    if (w > 0 && h > 0) return { width: w, height: h };
+    return MARQUEE_FALLBACK_SIZE;
+};
+
+let marqueeAnimation = null;
+let marqueeResizeObserver = null;
+let marqueeMotionQuery = null;
+let marqueeReadyTimer = null;
+let marqueeRaf = 0;
+let marqueeMetrics = { distance: 0, duration: 0 };
+let marqueeSetupToken = 0;
+
+// 帯の1周ぶんの距離（px）：2周目の先頭の画像と1周目の先頭の画像の位置の差。transform の影響を受けない。
+const measureMarqueeDistance = (strip) => {
+    const imgs = strip.querySelectorAll('img');
+    const n = props.images?.length || 0;
+    if (!n || imgs.length < n * 2) return 0;
+    return imgs[n].getBoundingClientRect().left - imgs[0].getBoundingClientRect().left;
+};
+
+// いまの位置（1周の中の何 px 目か。0〜distance）
+const currentMarqueeOffset = (strip) => {
+    const t = getComputedStyle(strip).transform;
+    if (!t || t === 'none') return 0;
+    return -new DOMMatrixReadOnly(t).m41;
+};
+
+// 帯の幅を測り、px/秒が一定になるようにアニメーションを（作り直して）流す。位置は引き継ぐので跳ばない。
+const startOrUpdateMarquee = () => {
+    const strip = marqueeStripRef.value;
+    if (!strip || reducedMotion.value) return;
+    const distance = measureMarqueeDistance(strip);
+    if (!(distance > 0)) return;
+    const laneHeight = strip.querySelector('img')?.getBoundingClientRect().height || 210;
+    const speed = laneHeight * MARQUEE_SPEED_PER_HEIGHT;
+    const duration = (distance / speed) * 1000;
+    if (
+        marqueeAnimation
+        && Math.abs(distance - marqueeMetrics.distance) < 0.5
+        && Math.abs(duration - marqueeMetrics.duration) < 1
+    ) {
+        return;
+    }
+
+    let offset = marqueeAnimation ? currentMarqueeOffset(strip) : 0;
+    offset = ((offset % distance) + distance) % distance;
+    const reverse = props.type === 'marquee_reverse';
+
+    marqueeAnimation?.cancel();
+    const keyframes = reverse
+        ? [{ transform: `translateX(${-distance}px)` }, { transform: 'translateX(0px)' }]
+        : [{ transform: 'translateX(0px)' }, { transform: `translateX(${-distance}px)` }];
+    marqueeAnimation = strip.animate(keyframes, { duration, iterations: Infinity, easing: 'linear' });
+    const progress = reverse ? (distance - offset) / distance : offset / distance;
+    marqueeAnimation.currentTime = (progress % 1) * duration;
+    marqueeMetrics = { distance, duration };
+};
+
+const scheduleMarqueeUpdate = () => {
+    if (marqueeRaf) cancelAnimationFrame(marqueeRaf);
+    marqueeRaf = requestAnimationFrame(() => {
+        marqueeRaf = 0;
+        // 画像がそろう前（待ち時間中）は動かし始めない
+        if (marqueeAnimation) startOrUpdateMarquee();
+    });
+};
+
+const teardownMarquee = () => {
+    marqueeSetupToken++;
+    marqueeAnimation?.cancel();
+    marqueeAnimation = null;
+    marqueeMetrics = { distance: 0, duration: 0 };
+    marqueeResizeObserver?.disconnect();
+    marqueeResizeObserver = null;
+    if (marqueeReadyTimer) clearTimeout(marqueeReadyTimer);
+    marqueeReadyTimer = null;
+    if (marqueeRaf) cancelAnimationFrame(marqueeRaf);
+    marqueeRaf = 0;
+};
+
+const setupMarquee = async () => {
+    teardownMarquee();
+    const token = marqueeSetupToken;
+    if (!isMarquee.value || reducedMotion.value) return;
+    await nextTick();
+    if (token !== marqueeSetupToken) return;
+    const strip = marqueeStripRef.value;
+    if (!strip || typeof strip.animate !== 'function') {
+        marqueeJsControlled.value = false; // 古いブラウザは CSS アニメーションのまま
+        return;
+    }
+    marqueeJsControlled.value = true;
+
+    // 画像がそろうのを待つ（失敗した画像も「そろった」扱い。上限 MARQUEE_READY_TIMEOUT_MS）
+    const imgs = [...strip.querySelectorAll('img')];
+    const loaded = Promise.all(imgs.map((img) => (
+        img.complete
+            ? Promise.resolve()
+            : new Promise((resolve) => {
+                img.addEventListener('load', resolve, { once: true });
+                img.addEventListener('error', resolve, { once: true });
+            })
+    )));
+    const timeout = new Promise((resolve) => {
+        marqueeReadyTimer = setTimeout(resolve, MARQUEE_READY_TIMEOUT_MS);
+    });
+    await Promise.race([loaded, timeout]);
+    if (token !== marqueeSetupToken) return; // 待っている間に作り直された
+
+    startOrUpdateMarquee();
+    if (typeof ResizeObserver !== 'undefined') {
+        // 画像の読み込み（仮の比率→実際の比率）・PC/スマホの切り替えで幅が変わったら測り直す
+        marqueeResizeObserver = new ResizeObserver(scheduleMarqueeUpdate);
+        marqueeResizeObserver.observe(strip);
+    }
+};
+
+const onReducedMotionChange = (e) => {
+    reducedMotion.value = e.matches;
+    setupMarquee();
+};
+
+watch(
+    () => [props.type, props.images],
+    () => { if (isMarquee.value) setupMarquee(); else teardownMarquee(); },
+);
+
 const currentModalImage = computed(() => {
     if (!props.images || props.images.length === 0) return null;
     const idx = currentSlideIndex.value % props.images.length;
@@ -333,11 +496,20 @@ onMounted(() => {
         currentSlideIndex.value = 0;
     }
     window.addEventListener('keydown', onEscapeKey);
+
+    if (typeof window.matchMedia === 'function') {
+        marqueeMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+        reducedMotion.value = marqueeMotionQuery.matches;
+        marqueeMotionQuery.addEventListener?.('change', onReducedMotionChange);
+    }
+    if (isMarquee.value) setupMarquee();
 });
 
 onUnmounted(() => {
     window.removeEventListener('keydown', onEscapeKey);
     destroyPanzoom();
+    marqueeMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
+    teardownMarquee();
 });
 
 </script>
@@ -592,6 +764,19 @@ onUnmounted(() => {
     will-change: transform;
 }
 .lp-marquee__strip--reverse { animation-direction: reverse; }
+/* JS（Web Animations API）が px で流しているときは CSS アニメーションを止める */
+.lp-marquee__strip--js { animation: none; }
+/* 動きを減らす設定：流さず、指で横にスクロールして見られるようにする */
+.lp-marquee__lane--static {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+.lp-marquee__lane--static::-webkit-scrollbar { display: none; }
+.lp-marquee__lane--static .lp-marquee__strip { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    .lp-marquee__strip { animation: none; }
+}
 .lp-marquee__strip img {
     height: 210px;
     width: auto;
