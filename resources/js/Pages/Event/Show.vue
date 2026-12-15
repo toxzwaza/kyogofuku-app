@@ -134,6 +134,13 @@
                             v-for="(item, index) in group.items"
                             :key="`image-${item.id || index}`"
                             :style="(item.data.margin_top_px != null || item.data.margin_bottom_px != null) ? { marginTop: item.data.margin_top_px != null ? `${item.data.margin_top_px}px` : undefined, marginBottom: item.data.margin_bottom_px != null ? `${item.data.margin_bottom_px}px` : undefined } : undefined"
+                            :class="imageActionOf(item) ? ['lp-img-action', `lp-img-action--${imageActionOf(item).type}`] : undefined"
+                            :role="imageActionOf(item)?.type === 'reserve' ? 'button' : undefined"
+                            :tabindex="imageActionOf(item)?.type === 'reserve' ? 0 : undefined"
+                            :aria-label="imageActionOf(item)?.type === 'reserve' ? `${ctaInlineLabel}（予約フォームを開く）` : undefined"
+                            @click="imageActionOf(item)?.type === 'reserve' && openReservationFromImage()"
+                            @keydown.enter.prevent="imageActionOf(item)?.type === 'reserve' && openReservationFromImage()"
+                            @keydown.space.prevent="imageActionOf(item)?.type === 'reserve' && openReservationFromImage()"
                         >
                             <!-- WebPパスが存在する場合（新規アップロード画像）のみ<picture>要素を使用 -->
                             <picture v-if="item.data.webp_path">
@@ -162,6 +169,19 @@
                                 :loading="gIndex === 0 && index === 0 ? 'eager' : 'lazy'"
                                 :fetchpriority="gIndex === 0 && index === 0 ? 'high' : undefined"
                             />
+                            <!-- 画像の中の会場を押すと Google マップ（config/lp_event_overrides.php） -->
+                            <template v-if="imageActionOf(item)?.type === 'map_areas'">
+                                <a
+                                    v-for="(area, aIndex) in imageActionOf(item).areas"
+                                    :key="`map-area-${aIndex}`"
+                                    class="lp-img-action__area"
+                                    :href="area.url"
+                                    target="_blank"
+                                    rel="noopener"
+                                    :aria-label="area.label"
+                                    :style="{ left: `${area.left}%`, top: `${area.top}%`, width: `${area.width}%`, height: `${area.height}%` }"
+                                ></a>
+                            </template>
                         </div>
                     </div>
                     <!-- スライドショー -->
@@ -189,7 +209,7 @@
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                         </svg>
                                     </span>
-                                    <span class="cta-inline-button__label">空き状況を確認して予約</span>
+                                    <span class="cta-inline-button__label">{{ ctaInlineLabel }}</span>
                                 </span>
                             </button>
                         </div>
@@ -347,10 +367,10 @@
                 <button
                     v-if="event.cta_web_button_enabled"
                     @click="showReservationForm = true"
-                    class="lp-fixed-cta lp-fixed-cta--web flex-1"
+                    :class="['lp-fixed-cta lp-fixed-cta--web flex-1', { 'lp-fixed-cta--long': isLongFixedCtaLabel }]"
                 >
                     <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                    {{ FIXED_CTA_WEB_LABEL }}
+                    {{ fixedCtaWebLabel }}
                 </button>
                 <a
                     v-if="event.cta_phone_button_enabled"
@@ -507,6 +527,11 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    // イベントごとの出し分け（予約ボタンの文言・画像を押したときの動き）。正本は config/lp_event_overrides.php
+    lpOverrides: {
+        type: Object,
+        default: null,
+    },
     // 予約完了の計測用データ（完了直後の1回だけサーバーから渡る。個人情報は含まない）
     reservationTracking: {
         type: Object,
@@ -522,8 +547,20 @@ const embedPastelReserveUi = computed(() => isTimeslotReservationForm.value);
 const selectedTimeslot = ref(null);
 const showReservationForm = ref(false);
 
-// 画面下の固定ボタンの文言（変えるときはここだけ直す）
+// 予約ボタンの文言（既定）。イベントごとに変えるときは config/lp_event_overrides.php
+const INLINE_CTA_LABEL = '空き状況を確認して予約';
 const FIXED_CTA_WEB_LABEL = '空きを見て予約';
+const ctaInlineLabel = computed(() => props.lpOverrides?.ctaInlineLabel || INLINE_CTA_LABEL);
+const fixedCtaWebLabel = computed(() => props.lpOverrides?.ctaFixedLabel || FIXED_CTA_WEB_LABEL);
+// 長い文言（「空き状況を確認して予約」など）はスマホで2行に折れるので、文字を少し詰めて1行に収める
+const isLongFixedCtaLabel = computed(() => fixedCtaWebLabel.value.length > 8);
+
+// 画像を押したときの動き（{ type: 'reserve' } か { type: 'map_areas', areas: [...] }）。無ければ null
+const imageActionOf = (item) => props.lpOverrides?.imageActions?.[String(item?.data?.id)] || null;
+const openReservationFromImage = () => {
+    if (!isTimeslotReservationForm.value || props.isEnded) return;
+    showReservationForm.value = true;
+};
 
 const onConfirmBack = (field) => backToReserveForm(currentStep, field);
 const currentStep = ref(props.showSuccess ? 'success' : 'form'); // 'form', 'confirm', 'success'
@@ -1294,6 +1331,44 @@ const groupedItems = computed(() => {
 @keyframes cta-sub-subtle {
     0%, 100% { opacity: 0.95; }
     50% { opacity: 0.78; }
+}
+
+/* 画像を押したときの動き（config/lp_event_overrides.php のイベントだけ） */
+.lp-img-action {
+    position: relative;
+}
+.lp-img-action--reserve {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.lp-img-action--reserve:focus-visible {
+    outline: 3px solid var(--lp-theme, #c0567a);
+    outline-offset: -3px;
+}
+.lp-img-action__area {
+    position: absolute;
+    display: block;
+    z-index: 2;
+    border-radius: 10px;
+    -webkit-tap-highlight-color: rgba(255, 255, 255, 0.25);
+}
+.lp-img-action__area:focus-visible {
+    outline: 3px solid var(--lp-theme, #c0567a);
+    outline-offset: 2px;
+}
+
+/* 固定バーの WEB 予約ボタン：長い文言のときは、電話ボタンより少し広くして文字を詰める（1行に収める） */
+.lp-fixed-cta--long {
+    flex: 1.35 1 0%;
+    gap: 5px;
+    font-size: clamp(12px, 3.5vw, 15px);
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+.lp-fixed-cta--long svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
 }
 </style>
 
