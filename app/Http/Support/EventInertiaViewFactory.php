@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Services\Event\EventPublicPageService;
 use App\Services\LpDesign\LpThemeResolver;
 use App\Support\LpBrand;
+use App\Support\LpEventOverrides;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,6 +24,8 @@ class EventInertiaViewFactory
     public function showResponse(Event $event, array $extraProps = []): Response
     {
         $payload = array_merge($this->pageService->buildShowPayload($event), ['lpBrand' => LpBrand::propsForEvent($event)], $extraProps);
+        // イベントごとの出し分け（予約ボタンの文言・画像を押したときの動き）。config/lp_event_overrides.php
+        $payload['lpOverrides'] = LpEventOverrides::propsForEvent($event, $payload['venues'] ?? []);
         $lpSeo = $this->seoBuilder->build($event);
         // LCP対策: FV画像（1枚目）をpreload
         $firstImage = $payload['images'][0] ?? null;
